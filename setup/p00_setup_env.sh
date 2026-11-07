@@ -46,12 +46,15 @@ if ! command -v conda >/dev/null 2>&1 && command -v module >/dev/null 2>&1; then
 fi
 command -v conda >/dev/null || { echo "conda is required on HiPerGator" >&2; exit 1; }
 
-# Recreate on --overwrite; otherwise reuse an existing environment directory.
-if [[ "$overwrite" == true && -d "$env_dir" ]]; then
-  conda env remove --yes --prefix "$env_dir"
+# Rebuild an old Python 3.11 environment left by an earlier failed setup.
+if [[ -d "$env_dir" ]]; then
+  if [[ "$overwrite" == true ]] || ! conda run --prefix "$env_dir" python -c 'import sys; assert sys.version_info[:2] == (3, 12)'; then
+    echo "Recreating Conda environment at $env_dir with Python 3.12."
+    conda env remove --yes --prefix "$env_dir"
+  fi
 fi
 if [[ ! -d "$env_dir" ]]; then
-  conda create --yes --prefix "$env_dir" python=3.11 pip
+  conda create --yes --prefix "$env_dir" python=3.12 pip
 fi
 
 # Install the pinned project dependencies into the environment actually used.
