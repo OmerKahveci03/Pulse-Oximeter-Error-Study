@@ -1,0 +1,10 @@
+paths:
+  base_dir: "/blue/${HPG_GROUP_NAME}/${USER}/MIMIC" # Resolved from .env
+  # --- Built Off of Base Dir ---
+  status_dir: "project_status"                      # Makes reproducability easier.
+  env_dir: "env"                                    #  Stores the Conda environment
+  raw_dir: "raw_upload"                             # Directory to download data via wget
+  curated_dir: "curated_dataset"                    # Batched data directory with parquet files
+  # -- Built Off Of Curated Dir --
+  lookup_dir: "lookup_tables"                       # Any mapping/lookup table needed
+  summary_dir: "summaries"                          # EHR summaries for data quality analysis

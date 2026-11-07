@@ -1,0 +1,3 @@
+[submodule "src/Data-Utilities"]
+	path = src/data_utilities
+	url = https://github.com/OmerKahveci03/Data-Utilities
