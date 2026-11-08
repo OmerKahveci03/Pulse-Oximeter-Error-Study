@@ -1,6 +1,7 @@
 """Batch MIMIC-IV hospital and ICU tables by subject_id into Parquet files."""
 
 import argparse
+import logging
 import os
 
 from consts import pid
@@ -21,6 +22,8 @@ if __name__ == "__main__":
 
     paths["lookup_dir"].mkdir(parents=True, exist_ok=True)
     workers = int(os.environ.get("SLURM_CPUS_PER_TASK", "1"))
+    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
+    logger = logging.getLogger("p02_curate")
 
     batch_dataset(
         data_dir=str(source_dir),
@@ -31,6 +34,7 @@ if __name__ == "__main__":
         recursive=True,
         overwrite=args.overwrite,
         max_workers=workers,
+        logger=logger,
     )
 
     print(f"p02 completed successfully. Output directory: {paths['curated_dir']}")
