@@ -2,14 +2,15 @@
 #SBATCH --job-name=p02-curate
 #SBATCH --ntasks=1
 #SBATCH --cpus-per-task=4
-#SBATCH --mem=16G
-#SBATCH --time=01:00:00
-#SBATCH --output=./logs/p02_curate_%j.out
-#SBATCH --error=./logs/p02_curate_%j.err
+#SBATCH --mem=64G
+#SBATCH --time=24:00:00
+#SBATCH --output=p02_curate_%j.out
+#SBATCH --error=p02_curate_%j.err
 
 set -euo pipefail
 
-# Submit from the repository root: Slurm runs a copied job script elsewhere.
+# Submit with sbatch from the repository root. Slurm selects the account before
+# this script runs, using your default account or --account on the sbatch command.
 repo_dir="${SLURM_SUBMIT_DIR:?Submit from the repository root}"
 script_dir="$repo_dir/setup"
 [[ -f "$repo_dir/config.yml" && -f "$script_dir/pipeline_common.sh" ]] || {

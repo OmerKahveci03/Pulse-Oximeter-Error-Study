@@ -2,7 +2,7 @@
 
 1. Must have HiPerGator access.
 2. Must have credentialled PhysioNet access to MIMIC IV 3.1 data.
-3. Copy `.env.example` and fill in the variables. Set `HPG_SLURM_ACCOUNT` to the allocation you can use for jobs; it may differ from `HPG_GROUP_NAME`, which locates `/blue` storage. Set `HPG_SLURM_QOS` if your allocation uses a different QOS name.
+3. Copy `.env.example` and fill in the variables. `HPG_GROUP_NAME` locates the project's `/blue` storage.
 
 ## Reproducability
 Everything in this project was designed to be easily reproducable.
@@ -22,10 +22,10 @@ Uses `wget` to pull MIMIC IV 3.1 data. Will prompt you for your password.
 ```
 
 ### Step 2:
-Submit the Slurm job from the repository root. The submit script reads `HPG_SLURM_ACCOUNT` and optional `HPG_SLURM_QOS` from `.env` and passes them to Slurm. It creates `logs/` for the job output and error files. The job requests 4 CPUs, 16 GB, and one hour by default; adjust its `#SBATCH` lines if curation needs more time or memory.
+Submit the Slurm job from the repository root using `p02_submit_curate_dataset.sh`. It reads `HPG_GROUP_NAME` from `.env` and passes that group as the Slurm account and QOS. The job requests 4 CPUs, 64 GB, and 24 hours. If the investment QOS rejects the request for a group CPU or memory limit, the submit script retries on the group's burst QOS. Burst jobs can wait longer to start.
 
 ```bash
-bash setup/submit_p02.sh
+./setup/p02_submit_curate_dataset.sh
 # Rebuild curation outputs:
-bash setup/submit_p02.sh --overwrite
+./setup/p02_submit_curate_dataset.sh --overwrite
 ```
