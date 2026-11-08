@@ -46,3 +46,10 @@ contains table size and missingness charts plus column overview charts for selec
 clinical tables. `overview_rows_*.xlsx` and their column charts use a bounded set
 of first rows from each Parquet file; see the generated `METHODS.md` for the
 sampling limit. Slurm logs go to `logs/p03_analyze_<job-id>.out` and `.err`.
+
+The analysis types for all MIMIC-IV 3.1 hospital and ICU columns live in
+`config/mimic_iv_3_1_types.yml`. Shared names and types are in `common_cols`;
+each table lists the shared columns it contains and gives its remaining types
+under `cols`. P03 applies these types to its overview summaries. Run p00 again
+after pulling changes so it installs the YAML dependency; it refreshes the
+existing Conda environment when `requirements.txt` changes.

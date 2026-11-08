@@ -13,6 +13,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import pandas as pd
 import pyarrow.parquet as pq
+import yaml
 
 from data_utilities.Analysis.summarize_dataset import write_dataset_summary
 from data_utilities.Analysis.summarize_df import summarize_df
@@ -31,6 +32,23 @@ OVERVIEW_COLUMNS = {
 UNIQUE_KEYS = {"patients": "subject_id", "admissions": "hadm_id", "icustays": "stay_id"}
 ROWS_PER_FILE_FOR_VISUALS = 100
 MAX_VISUAL_ROWS_PER_TABLE = 5_000
+TYPE_SCHEMA = Path(__file__).resolve().parent.parent / "config" / "mimic_iv_3_1_types.yml"
+
+
+def load_analysis_types() -> dict[str, dict[str, str]]:
+    """Expand shared MIMIC column types into a mapping for each table."""
+    schema = yaml.safe_load(TYPE_SCHEMA.read_text(encoding="utf-8"))
+    if schema.get("mimic_version") != "3.1":
+        raise ValueError(f"Expected MIMIC-IV 3.1 types in {TYPE_SCHEMA}")
+    common = schema["common_cols"]
+    expanded = {}
+    for table, definition in schema["tables"].items():
+        shared = definition.get("common_cols", [])
+        local = definition.get("cols", {})
+        if set(shared) - common.keys() or set(shared) & local.keys():
+            raise ValueError(f"Invalid shared column references for {table} in {TYPE_SCHEMA}")
+        expanded[table] = {**{column: common[column] for column in shared}, **local}
+    return expanded
 
 
 def audit_table(table: str, files: list[str]) -> tuple[dict, list[dict], pd.DataFrame]:
@@ -134,13 +152,19 @@ def make_overview_plots(table_quality: pd.DataFrame, visuals_dir: Path) -> None:
         plt.close(fig)
 
 
-def make_sample_visuals(table: str, sample: pd.DataFrame, output_dir: Path, visuals_dir: Path) -> None:
+def make_sample_visuals(table: str, sample: pd.DataFrame, output_dir: Path, visuals_dir: Path,
+                        analysis_types: dict[str, str]) -> None:
     """Use the shared analysis utilities on bounded, labeled overview data."""
     columns = [column for column in OVERVIEW_COLUMNS[table] if column in sample.columns]
     if not columns:
         return
     selected = sample[columns]
-    summary = summarize_df(selected, entire_dataset=True)
+    supported = {"binary", "categorical", "date", "id", "numerical"}
+    configured = {
+        kind: [column for column in columns if analysis_types.get(column) == kind]
+        for kind in supported
+    }
+    summary = summarize_df(selected, configured_col_types=configured, entire_dataset=True)
     write_dataset_summary(summary, str(output_dir / f"overview_rows_{table}.xlsx"))
     for (column, _group), figure in iter_visualizations(summary, max_categories=15):
         safe_column = re.sub(r"[^A-Za-z0-9_.-]", "_", column)
@@ -153,6 +177,7 @@ def main() -> None:
     parser.add_argument("--overwrite", action="store_true", help="Recompute p03 analysis outputs")
     parser.parse_args()  # The Slurm marker controls skipping; each invocation recomputes reports.
     paths = load_paths()
+    analysis_types = load_analysis_types()
     if not (paths["status_dir"] / "p02_success.txt").is_file():
         parser.error("p02 has not completed successfully; run curation first")
     curated_dir = paths["curated_dir"]
@@ -177,7 +202,7 @@ def main() -> None:
         table_records.append(table_record)
         column_records.extend(columns)
         if table in OVERVIEW_COLUMNS and not sample.empty:
-            make_sample_visuals(table, sample, output_dir, visuals_dir)
+            make_sample_visuals(table, sample, output_dir, visuals_dir, analysis_types.get(table, {}))
 
     table_quality = pd.DataFrame(table_records).sort_values("table")
     column_quality = pd.DataFrame(column_records).sort_values(["table", "column"])
@@ -190,6 +215,8 @@ def main() -> None:
         "Blank cells are whitespace-only strings and are counted separately from nulls. "
         "Duplicate key counts apply only to patients.subject_id, admissions.hadm_id, and icustays.stay_id. "
         "Schema mismatch counts compare Parquet columns and types between files of one table.\n\n"
+        "Overview column types come from config/mimic_iv_3_1_types.yml. "
+        "Text columns are not passed to the summary utility, which has no text category.\n\n"
         f"Overview workbooks and per-column plots use at most {ROWS_PER_FILE_FOR_VISUALS} first rows per file "
         f"and {MAX_VISUAL_ROWS_PER_TABLE} rows per table. They are descriptive previews, not population estimates.\n",
         encoding="utf-8",

@@ -38,6 +38,12 @@ mapfile -t paths < <(pipeline_paths "$repo_dir/config.yml")
 [[ "${#paths[@]}" -eq 4 ]] || { echo "Invalid config.yml paths" >&2; exit 1; }
 status_dir="${paths[0]}"
 env_dir="${paths[1]}"
+requirements_hash="$(sha256sum "$repo_dir/requirements.txt" | cut -d ' ' -f 1)"
+if [[ -f "$status_dir/p00_success.txt" && "$overwrite" == false ]] &&
+   ! grep -Fxq "Requirements SHA256: $requirements_hash" "$status_dir/p00_success.txt"; then
+  echo "requirements.txt changed; refreshing the existing Conda environment."
+  rm -f -- "$status_dir/p00_success.txt"
+fi
 pipeline_begin p00 || exit 0
 
 # Load HiPerGator's Conda module if it is not already on PATH.
@@ -59,7 +65,8 @@ fi
 
 # Install the pinned project dependencies into the environment actually used.
 conda run --prefix "$env_dir" python -m pip install -r "$repo_dir/requirements.txt"
-conda run --prefix "$env_dir" python -c 'import pandas, openpyxl, pyarrow; print("Environment verified")'
+conda run --prefix "$env_dir" python -c 'import pandas, openpyxl, pyarrow, yaml; print("Environment verified")'
 
 # Write the marker only after Conda has finished successfully.
 pipeline_success p00 "$env_dir"
+printf 'Requirements SHA256: %s\n' "$requirements_hash" >> "$marker"
