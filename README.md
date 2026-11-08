@@ -29,3 +29,20 @@ Submit the Slurm job from the repository root using `p02_submit_curate_dataset.s
 # Rebuild curation outputs:
 ./setup/p02_submit_curate_dataset.sh --overwrite
 ```
+
+### Step 3:
+Audit every curated Parquet table and create data quality reports and visuals.
+Run after p02 has completed successfully:
+
+```bash
+./setup/p03_submit_analyze_data.sh
+# Recompute the analysis:
+./setup/p03_submit_analyze_data.sh --overwrite
+```
+
+Reports are written to `paths.summary_dir/p03_data_quality/`: `table_quality.csv`
+and `column_quality.csv` contain exact counts from all curated rows. `visuals/`
+contains table size and missingness charts plus column overview charts for selected
+clinical tables. `overview_rows_*.xlsx` and their column charts use a bounded set
+of first rows from each Parquet file; see the generated `METHODS.md` for the
+sampling limit. Slurm logs go to `logs/p03_analyze_<job-id>.out` and `.err`.
