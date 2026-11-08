@@ -2,9 +2,10 @@
 #SBATCH --job-name=p02-curate
 #SBATCH --ntasks=1
 #SBATCH --cpus-per-task=4
-#SBATCH --mem=64gb
-#SBATCH --time=24:00:00
-#SBATCH --output=p02-curate-%j.out
+#SBATCH --mem=16G
+#SBATCH --time=01:00:00
+#SBATCH --output=./logs/p02_curate_%j.out
+#SBATCH --error=./logs/p02_curate_%j.err
 
 set -euo pipefail
 
