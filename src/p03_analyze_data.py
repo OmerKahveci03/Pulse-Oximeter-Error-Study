@@ -1,4 +1,4 @@
-"""Audit every curated MIMIC table and make bounded overview visuals."""
+"""Audit every curated MIMIC column and make bounded distribution visuals."""
 
 from __future__ import annotations
 
@@ -22,13 +22,6 @@ from data_utilities.FileHandling.io import get_file_types, get_files
 from project_config import load_paths
 
 
-OVERVIEW_COLUMNS = {
-    "patients": ("gender", "anchor_age", "anchor_year_group"),
-    "admissions": ("admission_type", "insurance", "race", "hospital_expire_flag"),
-    "icustays": ("first_careunit", "last_careunit", "los"),
-    "labevents": ("flag", "priority"),
-    "chartevents": ("valueuom", "warning"),
-}
 UNIQUE_KEYS = {"patients": "subject_id", "admissions": "hadm_id", "icustays": "stay_id"}
 ROWS_PER_FILE_FOR_VISUALS = 100
 MAX_VISUAL_ROWS_PER_TABLE = 5_000
@@ -67,6 +60,8 @@ def audit_table(table: str, files: list[str]) -> tuple[dict, list[dict], pd.Data
     for file in files:
         parquet = pq.ParquetFile(file)
         schema = tuple((field.name, str(field.type)) for field in parquet.schema_arrow if field.name != "_batch")
+        for column, dtype in schema:
+            column_counts[column].setdefault("dtype", dtype)
         if first_schema is None:
             first_schema = schema
         elif schema != first_schema:
@@ -95,7 +90,7 @@ def audit_table(table: str, files: list[str]) -> tuple[dict, list[dict], pd.Data
                     else:
                         seen_keys.add(value)
 
-            if table in OVERVIEW_COLUMNS and not sampled_from_file and sampled_rows < MAX_VISUAL_ROWS_PER_TABLE:
+            if not sampled_from_file and sampled_rows < MAX_VISUAL_ROWS_PER_TABLE:
                 count = min(ROWS_PER_FILE_FOR_VISUALS, MAX_VISUAL_ROWS_PER_TABLE - sampled_rows)
                 sample = frame.head(count)
                 if not sample.empty:
@@ -154,22 +149,60 @@ def make_overview_plots(table_quality: pd.DataFrame, visuals_dir: Path) -> None:
 
 def make_sample_visuals(table: str, sample: pd.DataFrame, output_dir: Path, visuals_dir: Path,
                         analysis_types: dict[str, str]) -> None:
-    """Use the shared analysis utilities on bounded, labeled overview data."""
-    columns = [column for column in OVERVIEW_COLUMNS[table] if column in sample.columns]
-    if not columns:
-        return
-    selected = sample[columns]
+    """Summarize and plot every column from bounded, labeled sample data."""
+    columns = list(sample.columns)
+    text_columns = [column for column in columns if analysis_types.get(column) == "text"]
+    selected = sample.drop(columns=text_columns)
     supported = {"binary", "categorical", "date", "id", "numerical"}
     configured = {
-        kind: [column for column in columns if analysis_types.get(column) == kind]
+        kind: [column for column in selected.columns if analysis_types.get(column) == kind]
         for kind in supported
     }
     summary = summarize_df(selected, configured_col_types=configured, entire_dataset=True)
-    write_dataset_summary(summary, str(output_dir / f"overview_rows_{table}.xlsx"))
-    for (column, _group), figure in iter_visualizations(summary, max_categories=15):
+    text_records = []
+    for column in text_columns:
+        lengths = sample[column].dropna().astype("string").str.len()
+        text_records.append({
+            "column": column,
+            "sample_rows": len(sample),
+            "missing_count": int(sample[column].isna().sum()),
+            "min_length": lengths.min() if not lengths.empty else pd.NA,
+            "median_length": lengths.median() if not lengths.empty else pd.NA,
+            "max_length": lengths.max() if not lengths.empty else pd.NA,
+        })
+        figure, ax = plt.subplots(figsize=(8, 5))
+        if not lengths.empty:
+            ax.hist(lengths, bins=min(30, max(1, lengths.nunique())))
+        else:
+            ax.text(0.5, 0.5, "No text values", ha="center", va="center", transform=ax.transAxes)
+        ax.set_title(f"{table}.{column} text length")
+        ax.set_xlabel("Characters")
+        ax.set_ylabel("Sample rows")
+        figure.tight_layout()
         safe_column = re.sub(r"[^A-Za-z0-9_.-]", "_", column)
         figure.savefig(visuals_dir / f"overview_{table}_{safe_column}.png", dpi=150)
         plt.close(figure)
+    if text_records:
+        summary["text"] = pd.DataFrame(text_records)
+    write_dataset_summary(summary, str(output_dir / f"overview_rows_{table}.xlsx"))
+    for (column, _group), figure in iter_visualizations(selected, configured_col_types=configured,
+                                                       max_categories=15):
+        safe_column = re.sub(r"[^A-Za-z0-9_.-]", "_", column)
+        figure.savefig(visuals_dir / f"overview_{table}_{safe_column}.png", dpi=150)
+        plt.close(figure)
+
+
+def make_column_missingness_plot(table: str, columns: list[dict], visuals_dir: Path) -> None:
+    """Plot exact missingness for every observed column of one table."""
+    ordered = sorted(columns, key=lambda row: row["missing_pct"])
+    fig, ax = plt.subplots(figsize=(11, max(5, len(ordered) * 0.3)))
+    ax.barh([row["column"] for row in ordered], [row["missing_pct"] for row in ordered])
+    ax.set_xlim(0, 100)
+    ax.set_xlabel("Missing cells (%)")
+    ax.set_title(f"{table}: all columns")
+    fig.tight_layout()
+    fig.savefig(visuals_dir / f"column_missingness_{table}.png", dpi=150)
+    plt.close(fig)
 
 
 def main() -> None:
@@ -194,14 +227,16 @@ def main() -> None:
     column_records: list[dict] = []
 
     for table in tables:
-        files = get_files(str(curated_dir), file_type=table)
+        files = [file for file in get_files(str(curated_dir), file_type=table)
+                 if file.endswith(".parquet")]
         if not files:
             continue
         print(f"Auditing {table}: {len(files)} Parquet files", flush=True)
         table_record, columns, sample = audit_table(table, files)
         table_records.append(table_record)
         column_records.extend(columns)
-        if table in OVERVIEW_COLUMNS and not sample.empty:
+        make_column_missingness_plot(table, columns, visuals_dir)
+        if not sample.empty:
             make_sample_visuals(table, sample, output_dir, visuals_dir, analysis_types.get(table, {}))
 
     table_quality = pd.DataFrame(table_records).sort_values("table")
@@ -215,9 +250,10 @@ def main() -> None:
         "Blank cells are whitespace-only strings and are counted separately from nulls. "
         "Duplicate key counts apply only to patients.subject_id, admissions.hadm_id, and icustays.stay_id. "
         "Schema mismatch counts compare Parquet columns and types between files of one table.\n\n"
-        "Overview column types come from config/mimic_iv_3_1_types.yml. "
-        "Text columns are not passed to the summary utility, which has no text category.\n\n"
-        f"Overview workbooks and per-column plots use at most {ROWS_PER_FILE_FOR_VISUALS} first rows per file "
+        "Exact column missingness plots cover every observed column. "
+        "Sample summaries and distribution plots also cover every observed column. "
+        "Types come from config/mimic_iv_3_1_types.yml; text columns receive length summaries and plots.\n\n"
+        f"Sample workbooks and per-column distribution plots use at most {ROWS_PER_FILE_FOR_VISUALS} first rows per file "
         f"and {MAX_VISUAL_ROWS_PER_TABLE} rows per table. They are descriptive previews, not population estimates.\n",
         encoding="utf-8",
     )

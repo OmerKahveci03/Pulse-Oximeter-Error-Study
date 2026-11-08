@@ -42,9 +42,10 @@ Run after p02 has completed successfully:
 
 Reports are written to `paths.summary_dir/p03_data_quality/`: `table_quality.csv`
 and `column_quality.csv` contain exact counts from all curated rows. `visuals/`
-contains table size and missingness charts plus column overview charts for selected
-clinical tables. `overview_rows_*.xlsx` and their column charts use a bounded set
-of first rows from each Parquet file; see the generated `METHODS.md` for the
+contains table size and missingness charts, exact per-table column missingness
+charts, and a distribution chart for every observed column. `overview_rows_*.xlsx`
+and the per-column distribution charts use a bounded set of first rows from each
+Parquet file; see the generated `METHODS.md` for the
 sampling limit. Slurm logs go to `logs/p03_analyze_<job-id>.out` and `.err`.
 
 The analysis types for all MIMIC-IV 3.1 hospital and ICU columns live in
