@@ -23,6 +23,15 @@ from project_config import load_paths
 
 
 UNIQUE_KEYS = {"patients": "subject_id", "admissions": "hadm_id", "icustays": "stay_id"}
+ITEM_LOOKUP_TABLES = {
+    "labevents": "d_labitems",
+    "chartevents": "d_items",
+    "datetimeevents": "d_items",
+    "ingredientevents": "d_items",
+    "inputevents": "d_items",
+    "outputevents": "d_items",
+    "procedureevents": "d_items",
+}
 ROWS_PER_FILE_FOR_VISUALS = 100
 MAX_VISUAL_ROWS_PER_TABLE = 5_000
 TYPE_SCHEMA = Path(__file__).resolve().parent.parent / "config" / "mimic_iv_3_1_types.yml"
@@ -44,7 +53,22 @@ def load_analysis_types() -> dict[str, dict[str, str]]:
     return expanded
 
 
-def audit_table(table: str, files: list[str]) -> tuple[dict, list[dict], pd.DataFrame]:
+def load_item_names(curated_dir: Path, lookup_table: str) -> pd.Series:
+    """Load a unique itemid-to-label mapping from the curated dictionary."""
+    files = [file for file in get_files(str(curated_dir), file_type=lookup_table)
+             if file.endswith(".parquet")]
+    if not files:
+        raise FileNotFoundError(f"Missing curated lookup table {lookup_table} in {curated_dir}")
+    lookup = pd.concat(
+        (pd.read_parquet(file, columns=["itemid", "label"]) for file in files),
+        ignore_index=True,
+    )
+    if lookup["itemid"].isna().any() or lookup["itemid"].duplicated().any():
+        raise ValueError(f"{lookup_table}.itemid must be non-null and unique for a many-to-one join")
+    return lookup.set_index("itemid")["label"]
+
+
+def audit_table(table: str, files: list[str], item_names: pd.Series | None = None) -> tuple[dict, list[dict], pd.DataFrame]:
     """Stream Parquet batches and return exact quality counts plus bounded rows."""
     column_counts: dict[str, dict] = defaultdict(lambda: {"row_count": 0, "missing_count": 0, "blank_count": 0})
     rows = 0
@@ -60,6 +84,10 @@ def audit_table(table: str, files: list[str]) -> tuple[dict, list[dict], pd.Data
     for file in files:
         parquet = pq.ParquetFile(file)
         schema = tuple((field.name, str(field.type)) for field in parquet.schema_arrow if field.name != "_batch")
+        if item_names is not None and "itemid" not in dict(schema):
+            raise ValueError(f"{table} has no itemid column to join with its item dictionary")
+        if item_names is not None:
+            column_counts["item_name"].setdefault("dtype", "string")
         for column, dtype in schema:
             column_counts[column].setdefault("dtype", dtype)
         if first_schema is None:
@@ -70,6 +98,8 @@ def audit_table(table: str, files: list[str]) -> tuple[dict, list[dict], pd.Data
 
         for batch in parquet.iter_batches(batch_size=50_000):
             frame = batch.to_pandas().drop(columns="_batch", errors="ignore")
+            if item_names is not None:
+                frame["item_name"] = frame["itemid"].map(item_names)
             rows += len(frame)
             if "subject_id" in frame.columns:
                 missing_subject_id += int(frame["subject_id"].isna().sum())
@@ -127,29 +157,20 @@ def audit_table(table: str, files: list[str]) -> tuple[dict, list[dict], pd.Data
     return table_record, column_records, sample_df
 
 
-def make_overview_plots(table_quality: pd.DataFrame, visuals_dir: Path) -> None:
-    """Plot dataset scale and completeness using exact streamed counts."""
-    ordered = table_quality.sort_values("row_count", ascending=True)
-    for metric, title, xlabel, filename in (
-        ("row_count", "Rows by MIMIC table", "Rows (log scale)", "table_row_counts.png"),
-        ("missing_cell_pct", "Missing cells by MIMIC table", "Missing cells (%)", "table_missingness.png"),
-    ):
-        fig, ax = plt.subplots(figsize=(11, max(6, len(ordered) * 0.3)))
-        ax.barh(ordered["table"], ordered[metric])
-        if metric == "row_count":
-            ax.set_xscale("symlog", linthresh=1)
-        else:
-            ax.set_xlim(0, 100)
-        ax.set_xlabel(xlabel)
-        ax.set_title(title)
-        fig.tight_layout()
-        fig.savefig(visuals_dir / filename, dpi=150)
-        plt.close(fig)
+def write_table_report(table: str, sample: pd.DataFrame, table_record: dict,
+                       column_records: list[dict], table_dir: Path,
+                       analysis_types: dict[str, str]) -> None:
+    """Write one workbook of exact quality counts and bounded column summaries."""
+    visuals_dir = table_dir / "visuals"
+    visuals_dir.mkdir(parents=True, exist_ok=True)
+    summary = {
+        "table_quality": pd.DataFrame([table_record]),
+        "column_quality": pd.DataFrame(column_records),
+    }
+    if sample.empty:
+        write_dataset_summary(summary, str(table_dir / f"{table}_summary.xlsx"))
+        return
 
-
-def make_sample_visuals(table: str, sample: pd.DataFrame, output_dir: Path, visuals_dir: Path,
-                        analysis_types: dict[str, str]) -> None:
-    """Summarize and plot every column from bounded, labeled sample data."""
     columns = list(sample.columns)
     text_columns = [column for column in columns if analysis_types.get(column) == "text"]
     selected = sample.drop(columns=text_columns)
@@ -158,7 +179,7 @@ def make_sample_visuals(table: str, sample: pd.DataFrame, output_dir: Path, visu
         kind: [column for column in selected.columns if analysis_types.get(column) == kind]
         for kind in supported
     }
-    summary = summarize_df(selected, configured_col_types=configured, entire_dataset=True)
+    summary.update(summarize_df(selected, configured_col_types=configured, entire_dataset=True))
     text_records = []
     for column in text_columns:
         lengths = sample[column].dropna().astype("string").str.len()
@@ -180,29 +201,16 @@ def make_sample_visuals(table: str, sample: pd.DataFrame, output_dir: Path, visu
         ax.set_ylabel("Sample rows")
         figure.tight_layout()
         safe_column = re.sub(r"[^A-Za-z0-9_.-]", "_", column)
-        figure.savefig(visuals_dir / f"overview_{table}_{safe_column}.png", dpi=150)
+        figure.savefig(visuals_dir / f"{safe_column}.png", dpi=150)
         plt.close(figure)
     if text_records:
         summary["text"] = pd.DataFrame(text_records)
-    write_dataset_summary(summary, str(output_dir / f"overview_rows_{table}.xlsx"))
+    write_dataset_summary(summary, str(table_dir / f"{table}_summary.xlsx"))
     for (column, _group), figure in iter_visualizations(selected, configured_col_types=configured,
                                                        max_categories=15):
         safe_column = re.sub(r"[^A-Za-z0-9_.-]", "_", column)
-        figure.savefig(visuals_dir / f"overview_{table}_{safe_column}.png", dpi=150)
+        figure.savefig(visuals_dir / f"{safe_column}.png", dpi=150)
         plt.close(figure)
-
-
-def make_column_missingness_plot(table: str, columns: list[dict], visuals_dir: Path) -> None:
-    """Plot exact missingness for every observed column of one table."""
-    ordered = sorted(columns, key=lambda row: row["missing_pct"])
-    fig, ax = plt.subplots(figsize=(11, max(5, len(ordered) * 0.3)))
-    ax.barh([row["column"] for row in ordered], [row["missing_pct"] for row in ordered])
-    ax.set_xlim(0, 100)
-    ax.set_xlabel("Missing cells (%)")
-    ax.set_title(f"{table}: all columns")
-    fig.tight_layout()
-    fig.savefig(visuals_dir / f"column_missingness_{table}.png", dpi=150)
-    plt.close(fig)
 
 
 def main() -> None:
@@ -220,11 +228,9 @@ def main() -> None:
     if not tables:
         parser.error(f"No curated Parquet tables found in {curated_dir}; run p02 first")
 
-    output_dir = paths["summary_dir"] / "p03_data_quality"
-    visuals_dir = output_dir / "visuals"
-    visuals_dir.mkdir(parents=True, exist_ok=True)
-    table_records: list[dict] = []
-    column_records: list[dict] = []
+    output_dir = paths["summary_dir"]
+    output_dir.mkdir(parents=True, exist_ok=True)
+    item_lookups: dict[str, pd.Series] = {}
 
     for table in tables:
         files = [file for file in get_files(str(curated_dir), file_type=table)
@@ -232,28 +238,31 @@ def main() -> None:
         if not files:
             continue
         print(f"Auditing {table}: {len(files)} Parquet files", flush=True)
-        table_record, columns, sample = audit_table(table, files)
-        table_records.append(table_record)
-        column_records.extend(columns)
-        make_column_missingness_plot(table, columns, visuals_dir)
-        if not sample.empty:
-            make_sample_visuals(table, sample, output_dir, visuals_dir, analysis_types.get(table, {}))
+        lookup_table = ITEM_LOOKUP_TABLES.get(table)
+        item_names = None
+        if lookup_table is not None:
+            if lookup_table not in item_lookups:
+                item_lookups[lookup_table] = load_item_names(curated_dir, lookup_table)
+            item_names = item_lookups[lookup_table]
+        table_record, columns, sample = audit_table(table, files, item_names)
+        table_types = {**analysis_types.get(table, {})}
+        if item_names is not None:
+            table_types["item_name"] = "categorical"
+        write_table_report(table, sample, table_record, columns, output_dir / table, table_types)
 
-    table_quality = pd.DataFrame(table_records).sort_values("table")
-    column_quality = pd.DataFrame(column_records).sort_values(["table", "column"])
-    table_quality.to_csv(output_dir / "table_quality.csv", index=False)
-    column_quality.to_csv(output_dir / "column_quality.csv", index=False)
-    make_overview_plots(table_quality, visuals_dir)
-    (output_dir / "METHODS.md").write_text(
+    (output_dir / "p03_METHODS.md").write_text(
         "# P03 data quality analysis\n\n"
-        "Table and column CSV counts cover every row of every top-level curated Parquet file. "
+        "Each table has a <table>_summary.xlsx workbook with table_quality and column_quality sheets. "
+        "Those quality counts cover every row of every top-level curated Parquet file. "
         "Blank cells are whitespace-only strings and are counted separately from nulls. "
         "Duplicate key counts apply only to patients.subject_id, admissions.hadm_id, and icustays.stay_id. "
         "Schema mismatch counts compare Parquet columns and types between files of one table.\n\n"
-        "Exact column missingness plots cover every observed column. "
-        "Sample summaries and distribution plots also cover every observed column. "
+        "For labevents, item_name is derived from d_labitems.label by itemid. "
+        "For ICU item event tables, item_name is derived from d_items.label by itemid. "
+        "Lookup keys are checked for uniqueness before the many-to-one join; unmatched itemids have missing names.\n\n"
+        "Sample summaries and distribution plots cover every observed column. "
         "Types come from config/mimic_iv_3_1_types.yml; text columns receive length summaries and plots.\n\n"
-        f"Sample workbooks and per-column distribution plots use at most {ROWS_PER_FILE_FOR_VISUALS} first rows per file "
+        f"Sample summary sheets and per-column plots use at most {ROWS_PER_FILE_FOR_VISUALS} first rows per file "
         f"and {MAX_VISUAL_ROWS_PER_TABLE} rows per table. They are descriptive previews, not population estimates.\n",
         encoding="utf-8",
     )

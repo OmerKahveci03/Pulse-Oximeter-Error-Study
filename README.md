@@ -40,13 +40,31 @@ Run after p02 has completed successfully:
 ./setup/p03_submit_analyze_data.sh --overwrite
 ```
 
-Reports are written to `paths.summary_dir/p03_data_quality/`: `table_quality.csv`
-and `column_quality.csv` contain exact counts from all curated rows. `visuals/`
-contains table size and missingness charts, exact per-table column missingness
-charts, and a distribution chart for every observed column. `overview_rows_*.xlsx`
-and the per-column distribution charts use a bounded set of first rows from each
-Parquet file; see the generated `METHODS.md` for the
-sampling limit. Slurm logs go to `logs/p03_analyze_<job-id>.out` and `.err`.
+Reports are written under `paths.summary_dir`, with one folder per table:
+
+```text
+summaries/
+  admissions/
+    admissions_summary.xlsx
+    visuals/
+      subject_id.png
+      admittime.png
+      ...
+  patients/
+    patients_summary.xlsx
+    visuals/
+      ...
+  p03_METHODS.md
+```
+
+Each workbook has `table_quality` and `column_quality` sheets with exact counts
+from all curated rows, plus sampled summaries for every column. Each column's
+plot is in that table's `visuals` folder. See `p03_METHODS.md` for the sampling
+limit. Slurm logs go to `logs/p03_analyze_<job-id>.out` and `.err`.
+
+For `labevents` and ICU event tables with `itemid`, p03 adds an `item_name`
+column by looking up `label` in `d_labitems` or `d_items`. The derived column
+appears in the workbook and as `visuals/item_name.png`.
 
 The analysis types for all MIMIC-IV 3.1 hospital and ICU columns live in
 `config/mimic_iv_3_1_types.yml`. Shared names and types are in `common_cols`;

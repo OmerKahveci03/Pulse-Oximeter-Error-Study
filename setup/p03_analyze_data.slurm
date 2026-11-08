@@ -41,4 +41,4 @@ fi
 echo "[SLURM] Finished at: $(date)"
 
 # Mark success only after every table and visual has been written.
-pipeline_success p03 "$summary_dir/p03_data_quality"
+pipeline_success p03 "$summary_dir"
