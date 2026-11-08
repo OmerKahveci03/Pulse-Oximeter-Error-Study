@@ -4,8 +4,8 @@
 #SBATCH --cpus-per-task=4
 #SBATCH --mem=64G
 #SBATCH --time=24:00:00
-#SBATCH --output=p02_curate_%j.out
-#SBATCH --error=p02_curate_%j.err
+#SBATCH --output=logs/p02_curate_%j.out
+#SBATCH --error=logs/p02_curate_%j.err
 
 set -euo pipefail
 

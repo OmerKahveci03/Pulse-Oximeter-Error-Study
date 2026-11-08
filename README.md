@@ -22,7 +22,7 @@ Uses `wget` to pull MIMIC IV 3.1 data. Will prompt you for your password.
 ```
 
 ### Step 2:
-Submit the Slurm job from the repository root using `p02_submit_curate_dataset.sh`. It reads `HPG_GROUP_NAME` from `.env` and passes that group as the Slurm account and QOS. The job requests 4 CPUs, 64 GB, and 24 hours. If the investment QOS rejects the request for a group CPU or memory limit, the submit script retries on the group's burst QOS. Burst jobs can wait longer to start.
+Submit the Slurm job from the repository root using `p02_submit_curate_dataset.sh`. It reads `HPG_GROUP_NAME` from `.env` and passes that group as the Slurm account and QOS. The job requests 4 CPUs, 64 GB, and 24 hours. If the investment QOS rejects the request for a group CPU or memory limit, the submit script retries on the group's burst QOS. Burst jobs can wait longer to start. Logs are written to `logs/p02_curate_<job-id>.out` and `.err`.
 
 ```bash
 ./setup/p02_submit_curate_dataset.sh
