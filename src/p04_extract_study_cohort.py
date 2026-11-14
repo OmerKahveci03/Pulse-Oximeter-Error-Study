@@ -11,6 +11,8 @@ Steps
 2. Isolate all clinical variables involved and write them to blood_gas_dir
 """
 
+from __future__ import annotations
+
 import argparse
 import os
 import re
