@@ -41,6 +41,9 @@ STUDY_SOURCE_TABLES: dict[str, str] = {"encounters": "admissions",
                                        "spo2": "chartevents",
                                        "sao2": "labevents"}
 
+# TIMEDIFF_MINS = 5
+TIMEDIFF_MINS = 30
+
 
 @dataclass(frozen=True)
 class OxygenItemIDs:
@@ -190,7 +193,7 @@ def find_batch_cohort(data_dir: Path, cache_dir: Path, batch: int,
             paired_measurements = pd.merge_asof(
                 spo2.sort_values("spo2_time"), sao2.sort_values("lab_time"),
                 by=pid, left_on="spo2_time", right_on="lab_time",
-                direction="backward", tolerance=pd.Timedelta(minutes=5),
+                direction="backward", tolerance=pd.Timedelta(minutes=TIMEDIFF_MINS),
             )
             cohort = paired_measurements.loc[
                 paired_measurements["lab_time"].notna(), 
