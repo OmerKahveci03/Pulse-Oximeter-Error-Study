@@ -8,7 +8,10 @@ Steps
 -----
 1. Create a cohort file with one row per patient
 
-2. Isolate all clinical variables involved and write them to blood_gas_dir
+2. Isolate all clinical variables involved and write one file per study table
+   (encounters, spo2, sao2) to blood_gas_dir
+
+3. Summarize and visualize every row of each study table
 """
 
 from __future__ import annotations
@@ -17,7 +20,6 @@ import argparse
 import os
 import re
 from dataclasses import dataclass
-from functools import partial
 from pathlib import Path
 from concurrent.futures import Future, ProcessPoolExecutor, as_completed
 
@@ -31,8 +33,8 @@ import matplotlib.pyplot as plt
 from consts import pid
 from project_config import load_paths
 from data_utilities.FileHandling.io import get_files, load_df, write_df
-from data_utilities.Analysis.summarize_dataset import (summarize_dataset, summarize_distributions,
-                                                       write_dataset_summary)
+from data_utilities.Analysis.summarize_dataset import write_dataset_summary
+from data_utilities.Analysis.summarize_df import summarize_df
 from data_utilities.Analysis.visualize_df import iter_visualizations
 from p03_analyze_data import ITEM_LOOKUP_TABLES, load_analysis_types, load_item_names
 
@@ -206,15 +208,12 @@ def find_batch_cohort(data_dir: Path, cache_dir: Path, batch: int,
     return output
 
 
-def write_batch_study_data(data_dir: Path,
-                           blood_gas_dir: Path,
-                           metrics_cache_dir: Path,
-                           pids: np.ndarray,
-                           batch: int,
-                           itemids: OxygenItemIDs) -> dict:
-    """ Filter the EHR to only data needed for the study and write to `blood_gas_dir`
-    in batched format (`encounters_<batch>`, `spo2_<batch>`, `sao2_<batch>`).
-    Create batch-specific metrics at `metrics_cache_dir` to be combined downstream.
+def extract_batch_study_data(data_dir: Path,
+                             pids: np.ndarray,
+                             batch: int,
+                             itemids: OxygenItemIDs) -> dict[str, pd.DataFrame]:
+    """ Filter one batch of the EHR to the study cohort and return its `encounters`,
+    `spo2`, and `sao2` rows, keyed by study table name.
 
     Encounters are MIMIC-IV hospital admissions. SaO2 rows are restricted to
     arterial specimens."""
@@ -244,25 +243,7 @@ def write_batch_study_data(data_dir: Path,
         arterial_specimens, on=[pid, "specimen_id"], how="inner", validate="many_to_one"
     )
 
-    # --- Write ---
-    for name, df in [("encounters", encounters), ("spo2", spo2), ("sao2", sao2)]:
-        write_df(df=df, write_fp=str(blood_gas_dir / f"{name}_{batch}.parquet"))
-
-    metrics: dict = {
-        "batch_num": batch,
-        "num_patients": int(len(pids)),
-        "num_encounters": int(len(encounters)),
-        "num_spo2": int(len(spo2)),
-        "num_sao2": int(len(sao2)),
-        # Every cohort patient should appear in all three tables
-        "encounters_patients": int(encounters[pid].nunique()),
-        "spo2_patients": int(spo2[pid].nunique()),
-        "sao2_patients": int(sao2[pid].nunique()),
-    }
-    write_df(df=pd.DataFrame([metrics]),
-             write_fp=str(metrics_cache_dir / f"batch_metrics_{batch}.parquet"))
-
-    return metrics
+    return {"encounters": encounters, "spo2": spo2, "sao2": sao2}
 
 
 def p04_extract_study_cohort(overwrite: bool = False):
@@ -308,36 +289,40 @@ def p04_extract_study_cohort(overwrite: bool = False):
     cohort["batch_num"] = cohort["batch_num"].astype("Int64")
     write_df(df=cohort, write_fp=str(cohort_fp))
 
-    # --- 2. Isolate Relevant Data and Create Metrics ---
+    # --- 2. Isolate Relevant Data (one file per study table) and Create Metrics ---
     blood_gas_dir: Path = data_dir / "blood_gas_study"
     metrics_dir: Path = blood_gas_dir / "metrics"
-    metrics_cache_dir: Path = metrics_dir / "_cache"
+    metrics_dir.mkdir(parents=True, exist_ok=True)
 
-    for _path in [blood_gas_dir, metrics_dir, metrics_cache_dir]:
-        _path.mkdir(exist_ok=True)
-
+    parts: dict[str, list[pd.DataFrame]] = {table: [] for table in STUDY_SOURCE_TABLES}
     with ProcessPoolExecutor(max_workers=int(os.environ.get("SLURM_CPUS_PER_TASK", "1"))) as executor:
-        futures: list[Future] = []
-        for batch, batch_cohort_df in cohort.groupby(by="batch_num"):
-            pids: np.ndarray = batch_cohort_df[pid].unique()
+        futures: list[Future[dict[str, pd.DataFrame]]] = [
+            executor.submit(extract_batch_study_data,
+                            data_dir=data_dir,
+                            pids=batch_cohort_df[pid].unique(),
+                            batch=int(batch),
+                            itemids=itemids)
+            for batch, batch_cohort_df in cohort.groupby(by="batch_num")
+        ]
+        for future in as_completed(futures):
+            for table, df in future.result().items():
+                parts[table].append(df)
 
-            future: Future = executor.submit(write_batch_study_data,
-                                             data_dir=data_dir,
-                                             blood_gas_dir=blood_gas_dir,
-                                             metrics_cache_dir=metrics_cache_dir,
-                                             pids=pids,
-                                             batch=int(batch),
-                                             itemids=itemids)
-            futures.append(future)
+    study_data: dict[str, pd.DataFrame] = {
+        table: pd.concat(dfs, ignore_index=True) for table, dfs in parts.items()
+    }
+    for table, df in study_data.items():
+        write_df(df=df, write_fp=str(blood_gas_dir / f"{table}.parquet"))
 
-        batch_metrics: list[dict] = [future.result() for future in as_completed(futures)]
-
-    metrics: pd.DataFrame = pd.DataFrame(batch_metrics).sort_values("batch_num", ignore_index=True)
-    write_df(df=metrics, write_fp=str(metrics_dir / "batch_metrics.parquet"))
-    totals: pd.Series = metrics.drop(columns="batch_num").sum()
-    print("Study data totals:\n" + totals.to_string(), flush=True)
-    patient_counts = totals[["num_patients", "encounters_patients", "spo2_patients", "sao2_patients"]]
-    if patient_counts.nunique() != 1:
+    # Every cohort patient should appear in all three tables
+    metrics: dict[str, int] = {"num_patients": int(cohort[pid].nunique())}
+    for table, df in study_data.items():
+        metrics[f"num_{table}"] = int(len(df))
+        metrics[f"{table}_patients"] = int(df[pid].nunique())
+    write_df(df=pd.DataFrame([metrics]), write_fp=str(metrics_dir / "study_metrics.parquet"))
+    print("Study data totals:\n" + pd.Series(metrics).to_string(), flush=True)
+    patient_counts = {metrics["num_patients"], *(metrics[f"{table}_patients"] for table in study_data)}
+    if len(patient_counts) != 1:
         print("WARNING: cohort patients are missing from some study tables", flush=True)
 
     # --- 3. Data Quality Summary of the Study Data ---
@@ -346,17 +331,8 @@ def p04_extract_study_cohort(overwrite: bool = False):
                          output_dir=blood_gas_dir / "summary")
 
 
-def _prepare_for_summary(df: pd.DataFrame, item_names: pd.Series | None,
-                         drop_columns: list[str]) -> pd.DataFrame:
-    """ Drop batching and free-text columns and attach item labels before summarizing. """
-    df = df.drop(columns=["_batch", *drop_columns], errors="ignore")
-    if item_names is not None:
-        df["item_name"] = df["itemid"].map(item_names)
-    return df
-
-
 def summarize_study_data(data_dir: Path, blood_gas_dir: Path, output_dir: Path) -> None:
-    """ Summarize every row of every batch of each study table in `blood_gas_dir`.
+    """ Summarize every row of each study table file in `blood_gas_dir`.
 
     Writes `<table>_summary.xlsx` and per-column figures to `output_dir/<table>`.
     Column types come from the MIMIC table each study table was filtered from, and
@@ -364,7 +340,6 @@ def summarize_study_data(data_dir: Path, blood_gas_dir: Path, output_dir: Path) 
 
     analysis_types: dict[str, dict[str, str]] = load_analysis_types()
     supported: tuple[str, ...] = ("binary", "categorical", "date", "id", "numerical")
-    max_workers: int = int(os.environ.get("SLURM_CPUS_PER_TASK", "1"))
 
     for table, source_table in STUDY_SOURCE_TABLES.items():
         print(f"Summarizing {table}", flush=True)
@@ -373,34 +348,26 @@ def summarize_study_data(data_dir: Path, blood_gas_dir: Path, output_dir: Path) 
         visuals_dir.mkdir(parents=True, exist_ok=True)
 
         types: dict[str, str] = analysis_types.get(source_table, {})
-        lookup_table: str | None = ITEM_LOOKUP_TABLES.get(source_table)
-        item_names = load_item_names(data_dir, lookup_table) if lookup_table else None
+        text_columns: list[str] = [column for column, column_type in types.items() if column_type == "text"]
+        df: pd.DataFrame = load_df(files=str(blood_gas_dir / f"{table}.parquet"))
+        df = df.drop(columns=["_batch", *text_columns], errors="ignore")
+
+        # Blank strings count as missing, as in summarize_dataset
+        string_columns: pd.Index = df.select_dtypes(include=["object", "string"]).columns
+        df.loc[:, string_columns] = df.loc[:, string_columns].replace(r"^\s*$", pd.NA, regex=True)
 
         configured: dict[str, list[str]] = {
-            kind: [column for column, column_type in types.items() if column_type == kind]
+            kind: [column for column, column_type in types.items()
+                   if column_type == kind and column in df.columns]
             for kind in supported
         }
-        if item_names is not None:
+        lookup_table: str | None = ITEM_LOOKUP_TABLES.get(source_table)
+        if lookup_table is not None:
+            df["item_name"] = df["itemid"].map(load_item_names(data_dir, lookup_table))
             configured["categorical"].append("item_name")
-        text_columns: list[str] = [column for column, column_type in types.items() if column_type == "text"]
 
-        # Patients are batched by subject_id, so subject and admission IDs never span batches.
-        summary = summarize_dataset(
-            data_dir=str(blood_gas_dir),
-            write_dir=str(table_dir),
-            file_name=table,
-            configured_col_types=configured,
-            disjoint_id_columns=[pid, "hadm_id", "stay_id"],
-            filter_func=partial(_prepare_for_summary, item_names=item_names, drop_columns=text_columns),
-            max_workers=max_workers,
-            overwrite=True,  # study data is rebuilt on every run, so batch caches are stale
-        )
-
-        files: list[str] = [file for file in get_files(str(blood_gas_dir), file_type=table)
-                            if file.endswith(".parquet")]
-        date_columns: list[str] = summary["date"]["column"].tolist() if not summary["date"].empty else []
-        summary.update(summarize_distributions(files=files, date_columns=date_columns,
-                                               id_summary=summary["id"], temp_dir=str(table_dir)))
+        summary: dict[str, pd.DataFrame] = summarize_df(df, configured_col_types=configured,
+                                                        entire_dataset=True)
 
         # Excel cannot store timezone-aware datetimes
         for sheet in summary.values():
@@ -408,7 +375,8 @@ def summarize_study_data(data_dir: Path, blood_gas_dir: Path, output_dir: Path) 
                 if isinstance(sheet[column].dtype, pd.DatetimeTZDtype):
                     sheet[column] = sheet[column].dt.tz_localize(None)
         write_dataset_summary(summary, str(table_dir / f"{table}_summary.xlsx"))
-        for (column, _group), figure in iter_visualizations(summary):
+
+        for (column, _group), figure in iter_visualizations(df, configured_col_types=configured):
             safe_column = re.sub(r"[^A-Za-z0-9_.-]", "_", column)
             figure.savefig(visuals_dir / f"{safe_column}.png", dpi=150)
             plt.close(figure)
