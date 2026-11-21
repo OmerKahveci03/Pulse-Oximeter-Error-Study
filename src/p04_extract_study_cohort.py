@@ -48,6 +48,18 @@ from p03_analyze_data import ITEM_LOOKUP_TABLES, load_analysis_types, load_item_
 # TIMEDIFF_MINS = 5
 TIMEDIFF_MINS = 30
 
+# Columns of the long event tables whose meaning depends on the item (a heart rate vs a
+# temperature in `valuenum`). Only these are summarized and plotted per item.
+MEASUREMENT_COLUMNS: frozenset[str] = frozenset({
+    "value", "valuenum", "valueuom",                           # chartevents, labevents, procedureevents
+    "ref_range_lower", "ref_range_upper", "flag",              # labevents
+    "amount", "amountuom", "rate", "rateuom",                  # inputevents
+    "originalamount", "originalrate", "totalamount", "totalamountuom",
+})
+
+# Most frequent values shown in a whole-table categorical chart (enough for every item_name)
+MAX_PLOT_CATEGORIES: int = 30
+
 REPO_DIR: Path = Path(__file__).resolve().parents[1]
 STUDY_VARIABLES_FP: Path = REPO_DIR / "config" / "study_variables.yml"
 PAPERS_FP: Path = REPO_DIR / "literature" / "papers.md"
@@ -652,13 +664,15 @@ def summarize_study_data(data_dir: Path, blood_gas_dir: Path, output_dir: Path) 
         if "variable" in df.columns:
             configured["categorical"].append("variable")
 
-        # Long tables mix many items in the same value columns, so their numerical and
-        # categorical summaries are per item (e.g. Temperature °F apart from °C)
-        grouping: dict = ({"group_by": "item_name", "group_types": ["numerical", "categorical"]}
-                          if table in EVENT_TABLES else {})
+        # Long tables store every item's measurement in the same columns (valuenum holds heart
+        # rate in one row and temperature in the next), so those MEASUREMENT columns are
+        # stratified by item; every other column gets one whole-table summary and figure.
+        measures: list[str] = ([column for column in df.columns if column in MEASUREMENT_COLUMNS]
+                               if table in EVENT_TABLES else [])
+        stratify: dict = {"group_by": "item_name", "group_columns": measures} if measures else {}
 
         summary: dict[str, pd.DataFrame] = summarize_df(df, configured_col_types=configured,
-                                                        entire_dataset=True, **grouping)
+                                                        entire_dataset=True, **stratify)
 
         # Excel cannot store timezone-aware datetimes
         for sheet in summary.values():
@@ -667,12 +681,11 @@ def summarize_study_data(data_dir: Path, blood_gas_dir: Path, output_dir: Path) 
                     sheet[column] = sheet[column].dt.tz_localize(None)
         write_dataset_summary(summary, str(table_dir / f"{table}_summary.xlsx"))
 
-        for (column, group), figure in iter_visualizations(df, configured_col_types=configured, **grouping):
+        for (column, group), figure in iter_visualizations(df, configured_col_types=configured,
+                                                           max_categories=MAX_PLOT_CATEGORIES, **stratify):
             name: str = column if group is None else f"{column}__{group}"
-            safe_name = re.sub(r"[^A-Za-z0-9_.-]", "_", name)
-            figure.savefig(visuals_dir / f"{safe_name}.png", dpi=150)
+            figure.savefig(visuals_dir / f"{re.sub(r'[^A-Za-z0-9_.-]', '_', name)}.png", dpi=150)
             plt.close(figure)
-
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__,
