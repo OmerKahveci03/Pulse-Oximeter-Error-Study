@@ -48,15 +48,6 @@ from p03_analyze_data import ITEM_LOOKUP_TABLES, load_analysis_types, load_item_
 # TIMEDIFF_MINS = 5
 TIMEDIFF_MINS = 30
 
-# Columns of the long event tables whose meaning depends on the item (a heart rate vs a
-# temperature in `valuenum`). Only these are summarized and plotted per item.
-MEASUREMENT_COLUMNS: frozenset[str] = frozenset({
-    "value", "valuenum", "valueuom",                           # chartevents, labevents, procedureevents
-    "ref_range_lower", "ref_range_upper", "flag",              # labevents
-    "amount", "amountuom", "rate", "rateuom",                  # inputevents
-    "originalamount", "originalrate", "totalamount", "totalamountuom",
-})
-
 # Most frequent values shown in a whole-table categorical chart (enough for every item_name)
 MAX_PLOT_CATEGORIES: int = 30
 
@@ -85,8 +76,11 @@ class EventVariable:
 
 @dataclass(frozen=True)
 class EventTable:
+    """ A long event table: its curated source, lab fluid, the columns whose meaning depends
+    on the item (summarized per item), and its study variables. """
     source: str
     fluid: str | None
+    item_columns: tuple[str, ...]
     variables: tuple[EventVariable, ...]
 
 
@@ -168,7 +162,9 @@ def load_study_variables(path: Path = STUDY_VARIABLES_FP) -> tuple[dict[str, str
         where = f"event_tables.{table}"
         _require(table not in patient_tables and table not in {"spo2", "sao2"}, where,
                  "name clashes with another study table")
-        table_entry = _check_keys(table_entry, where, {"source", "variables"}, {"fluid"})
+        table_entry = _check_keys(table_entry, where, {"source", "item_columns", "variables"}, {"fluid"})
+        item_columns: list[str] = _string_list(table_entry["item_columns"], f"{where}.item_columns")
+        _require(len(set(item_columns)) == len(item_columns), f"{where}.item_columns", "duplicate columns")
         source: object = table_entry["source"]
         _require(isinstance(source, str) and bool(source), where, "source must be a table name")
         fluid: object = table_entry.get("fluid")
@@ -202,7 +198,7 @@ def load_study_variables(path: Path = STUDY_VARIABLES_FP) -> tuple[dict[str, str
                 confidence=entry["confidence"],
             ))
         event_tables[table] = EventTable(source=source, fluid=None if fluid is None else _normalized(fluid),
-                                         variables=tuple(variables))
+                                         item_columns=tuple(item_columns), variables=tuple(variables))
 
     return dict(patient_tables), event_tables
 
@@ -667,8 +663,11 @@ def summarize_study_data(data_dir: Path, blood_gas_dir: Path, output_dir: Path) 
         # Long tables store every item's measurement in the same columns (valuenum holds heart
         # rate in one row and temperature in the next), so those MEASUREMENT columns are
         # stratified by item; every other column gets one whole-table summary and figure.
-        measures: list[str] = ([column for column in df.columns if column in MEASUREMENT_COLUMNS]
-                               if table in EVENT_TABLES else [])
+        measures: list[str] = list(EVENT_TABLES[table].item_columns) if table in EVENT_TABLES else []
+        missing_measures: list[str] = [column for column in measures if column not in df.columns]
+        if missing_measures:
+            raise ValueError(f"{STUDY_VARIABLES_FP.name}: event_tables.{table}.item_columns "
+                             f"{missing_measures} are not columns of {table}: {list(df.columns)}")
         stratify: dict = {"group_by": "item_name", "group_columns": measures} if measures else {}
 
         summary: dict[str, pd.DataFrame] = summarize_df(df, configured_col_types=configured,

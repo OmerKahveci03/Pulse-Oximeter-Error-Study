@@ -10,6 +10,10 @@
 # event_tables: long tables filtered to cohort patients AND to these variables.
 #   source:  curated MIMIC table (must have an `itemid` column)
 #   fluid:   labevents only; d_labitems.fluid every variable must match
+#   item_columns: columns whose meaning depends on the item (valuenum is a heart rate in
+#            one row and a temperature in the next). Summaries and plots split these by
+#            item; every other column is summarized once over the whole table. A listed
+#            column missing from the data raises.
 #   variables.<name>:
 #     labels:     d_items / d_labitems labels (matched case-insensitively, whitespace collapsed)
 #     categories: optional; restricts matches to these dictionary categories
@@ -36,6 +40,7 @@ patient_tables:
 event_tables:
   vitals:
     source: chartevents
+    item_columns: [value, valuenum, valueuom]
     variables:
       heart_rate:
         labels: [heart rate]
@@ -76,6 +81,7 @@ event_tables:
   labs:
     source: labevents
     fluid: blood
+    item_columns: [value, valuenum, valueuom, ref_range_lower, ref_range_upper, flag]
     variables:
       pco2:
         labels: [pco2]
@@ -137,6 +143,7 @@ event_tables:
 
   vasopressors:
     source: inputevents
+    item_columns: [amount, amountuom, rate, rateuom, originalamount, originalrate, totalamount, totalamountuom]
     variables:
       norepinephrine:
         labels: [norepinephrine]
@@ -166,6 +173,7 @@ event_tables:
 
   ventilation:
     source: procedureevents
+    item_columns: [value, valueuom]
     variables:
       invasive_ventilation:
         labels: [invasive ventilation]
