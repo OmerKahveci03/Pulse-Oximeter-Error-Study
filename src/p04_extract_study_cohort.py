@@ -319,7 +319,7 @@ def p04_extract_study_cohort(overwrite: bool = False):
     for table, df in study_data.items():
         metrics[f"num_{table}"] = int(len(df))
         metrics[f"{table}_patients"] = int(df[pid].nunique())
-    write_df(df=pd.DataFrame([metrics]), write_fp=str(metrics_dir / "study_metrics.parquet"))
+    write_df(df=pd.DataFrame([metrics]), write_fp=str(metrics_dir / "study_metrics.csv"))
     print("Study data totals:\n" + pd.Series(metrics).to_string(), flush=True)
     patient_counts = {metrics["num_patients"], *(metrics[f"{table}_patients"] for table in study_data)}
     if len(patient_counts) != 1:
