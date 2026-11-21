@@ -1,0 +1,48 @@
+# Models
+
+What the proposal already lists, and what to add, with the justification for each. Keys
+refer to [papers.md](papers.md). "General method" marks a standard technique that is not
+yet tied to a paper in this list.
+
+## Aim 1: association between clinical variables and device error
+
+Outcome: device error = SpO2 − SaO2 (continuous). Each patient contributes many pairs.
+
+| Model | Status | Why |
+|---|---|---|
+| Linear regression | In proposal | Baseline. Treats pairs as independent, which they are not, so report it as a naive baseline only |
+| Linear mixed-effects model (random intercept per patient) | In proposal | Handles repeated pairs per patient (`[BlandAltman2007]`). Can also nest patient within ICU stay |
+| Bland–Altman analysis for repeated measures | **Add** | The standard way to report agreement between two methods (`[BlandAltman2007]`). Gives mean bias and limits of agreement, overall and by race. It is descriptive and comes before the regression models |
+| Mixed effects with a random slope or variance by group | **Add** | `[Valbuena2022]` points to more device *noise* in Black patients, not only bias. Letting the error variance differ by race (a heteroscedastic mixed model) tests that directly. The sepsis study's bias vs precision split supports the same idea |
+| Generalized estimating equations (GEE) | **Add** (general method) | A population-averaged alternative to the mixed model, with robust standard errors. A useful sensitivity check that the conclusions don't depend on the random-effects assumptions |
+| Mixed-effects logistic regression (GLMM) on hidden hypoxemia | **Add** | Links Aim 1 and Aim 2: association with the binary outcome, accounting for repeated pairs. Most papers report odds of occult hypoxemia (`[Mettler2024]`, `[Wong2021]`) |
+| Quantile regression | Optional (general method) | Hidden hypoxemia lives in the tail of the error distribution. Quantile regression shows whether a factor shifts the tail more than the mean |
+
+## Aim 2: predicting hidden hypoxemia (SpO2 ≥ 88% and SaO2 < 88%)
+
+| Model | Status | Why |
+|---|---|---|
+| Logistic regression | In proposal | Interpretable baseline |
+| Penalized logistic regression (LASSO / elastic net) | **Add** (general method) | Same model with built-in variable selection. Matters if the variable list grows |
+| SVM | In proposal | — |
+| Random forest | In proposal | Used in `[SaO2Prediction2025]` |
+| Gradient boosting | In proposal | Best model in `[Sato2025]`, also used in `[SaO2Prediction2025]`. Try **XGBoost** and/or **LightGBM** specifically |
+| Regress SaO2 (or the error), then threshold | **Add** | `[SaO2Prediction2025]` predicts SaO2 and then derives hidden hypoxemia. Uses the whole continuous signal rather than a rare binary label, so it is worth comparing against the direct classifiers |
+| Simple neural network (MLP) | Optional (general method) | A common comparison model for tabular data. Unlikely to beat gradient boosting, but reviewers may expect it |
+| SpO2-only baseline | **Add** | E.g. flag every pair with SpO2 in 88–92%. The other models must beat this to be useful |
+
+## Evaluation practices the literature points to
+
+- **Split by patient, not by pair.** Otherwise the same patient's pairs land in both the
+  training and test sets, and performance looks better than it is.
+- **Report calibration, not just AUROC.** `[Sato2025]` reports a calibration slope.
+  Hidden hypoxemia is rare (about 5–7% in `[Wong2021]`), so also report AUPRC, sensitivity
+  and positive predictive value.
+- **External or temporal validation.** `[Sato2025]` saw a large drop on its MIMIC-IV
+  validation set, by one summary's account. A temporal split within MIMIC-IV
+  (`anchor_year_group`) is feasible.
+- **Fairness by race.** Report performance for each racial group (`[Martins2024]`,
+  `[Wong2021]`).
+- **Interpretability.** Use SHAP for the tree models (`[SaO2Prediction2025]`).
+- **Class imbalance.** Use class weights or threshold tuning rather than resampling, so
+  calibration stays intact (general method).

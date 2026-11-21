@@ -1,17 +1,23 @@
 """
 The study requires patients with at least one pulse oximeter reading with an arterial blood gas
-lab within the previous five minutes.
+lab within the previous TIMEDIFF_MINS minutes.
 
 This script extracts the study cohort and provides summary statistics of the available data.
+No cleaning happens here: data quality is summarized first, and issues are fixed later.
 
 Steps
 -----
 1. Create a cohort file with one row per patient
 
-2. Isolate all clinical variables involved and write one file per study table
-   (encounters, spo2, sao2) to blood_gas_dir
+2. Write one file per study table to blood_gas_dir, filtered to cohort patients:
+   - per-patient tables (PATIENT_TABLES): patients, encounters, icustays, diagnoses
+   - spo2 and sao2 (arterial specimens only)
+   - long event tables filtered to the study variables (EVENT_TABLES): vitals, labs,
+     vasopressors, ventilation. Variable choices are justified in literature/.
+   Metrics go to blood_gas_dir/metrics: study_metrics.csv, variable_itemids.csv,
+   variable_coverage.csv
 
-3. Summarize and visualize every row of each study table
+3. Summarize and visualize every row of each study table in blood_gas_dir/summary
 """
 
 from __future__ import annotations
@@ -38,13 +44,78 @@ from data_utilities.Analysis.summarize_df import summarize_df
 from data_utilities.Analysis.visualize_df import iter_visualizations
 from p03_analyze_data import ITEM_LOOKUP_TABLES, load_analysis_types, load_item_names
 
-# Study tables written by this script, mapped to the MIMIC table each was filtered from.
-STUDY_SOURCE_TABLES: dict[str, str] = {"encounters": "admissions",
-                                       "spo2": "chartevents",
-                                       "sao2": "labevents"}
-
 # TIMEDIFF_MINS = 5
 TIMEDIFF_MINS = 30
+
+# Per-patient tables copied whole for cohort patients: study table -> curated MIMIC table.
+PATIENT_TABLES: dict[str, str] = {"patients": "patients",
+                                  "encounters": "admissions",
+                                  "icustays": "icustays",
+                                  "diagnoses": "diagnoses_icd"}
+
+
+@dataclass(frozen=True)
+class EventVariable:
+    """ One clinical variable in a long event table, found by its dictionary label(s).
+
+    `labels` are matched case-insensitively against `d_items` / `d_labitems`.
+    `evidence` names the supporting entries in literature/papers.md."""
+    name: str
+    labels: frozenset[str]
+    evidence: str
+
+
+def _var(name: str, *labels: str, evidence: str) -> EventVariable:
+    return EventVariable(name=name, labels=frozenset(labels), evidence=evidence)
+
+
+# Long event tables, filtered to cohort patients AND to these variables:
+# study table -> (curated MIMIC table, variables). Rationale: literature/clinical_variables.md
+EVENT_TABLES: dict[str, tuple[str, tuple[EventVariable, ...]]] = {
+    "vitals": ("chartevents", (
+        _var("heart_rate", "heart rate", evidence="Martins2024, Sato2025"),
+        _var("respiratory_rate", "respiratory rate", evidence="Mettler2024, Martins2024"),
+        _var("temperature", "temperature fahrenheit", "temperature celsius",
+             evidence="Martins2024, two-centre study"),
+        _var("mean_arterial_pressure", "arterial blood pressure mean", "non invasive blood pressure mean",
+             evidence="Martins2024, Sato2025"),
+        _var("fio2", "inspired o2 fraction", evidence="Gottlieb2022, COVID ICU study"),
+        _var("weight", "admission weight (kg)", evidence="Sato2025 (BMI)"),
+        _var("height", "height (cm)", evidence="Sato2025 (BMI)"),
+    )),
+    # Restricted to blood specimens
+    "labs": ("labevents", (
+        _var("lactate", "lactate", evidence="Martins2024, sepsis ED study"),
+        _var("hemoglobin", "hemoglobin", evidence="Mettler2024, Martins2024"),
+        _var("pco2", "pco2", evidence="Mettler2024"),
+        _var("po2", "po2", evidence="COVID ICU study (PaO2/FiO2)"),
+        _var("ph", "ph", evidence="sepsis ED study (acidosis)"),
+        _var("creatinine", "creatinine", evidence="Mettler2024, Martins2024"),
+        _var("albumin", "albumin", evidence="Martins2024"),
+        _var("carboxyhemoglobin", "carboxyhemoglobin", evidence="narrative reviews (dyshemoglobins)"),
+        _var("methemoglobin", "methemoglobin", evidence="narrative reviews (dyshemoglobins)"),
+        _var("bilirubin_total", "bilirubin, total", evidence="narrative reviews"),
+    )),
+    "vasopressors": ("inputevents", tuple(
+        _var(drug, drug, evidence="Sato2025, ECMO studies")
+        for drug in ("norepinephrine", "epinephrine", "phenylephrine", "vasopressin", "dopamine")
+    )),
+    "ventilation": ("procedureevents", (
+        _var("invasive_ventilation", "invasive ventilation", evidence="Sato2025, COVID ICU study"),
+        _var("noninvasive_ventilation", "non-invasive ventilation", evidence="Sato2025, COVID ICU study"),
+    )),
+}
+
+# Every study table written by this script, mapped to the MIMIC table it was filtered from.
+STUDY_SOURCE_TABLES: dict[str, str] = {
+    **PATIENT_TABLES,
+    "spo2": "chartevents",
+    "sao2": "labevents",
+    **{table: source for table, (source, _) in EVENT_TABLES.items()},
+}
+
+# Every cohort patient must appear in these tables.
+CORE_TABLES: tuple[str, ...] = ("patients", "encounters", "spo2", "sao2")
 
 
 @dataclass(frozen=True)
@@ -101,6 +172,46 @@ def load_oxygen_itemids(data_dir: Path) -> OxygenItemIDs:
         sao2=_itemids(labs, {"oxygen saturation"}, blood_gas=True),
         specimen_type=_itemids(labs, {"specimen", "specimen type"}, blood_gas=True),
     )
+
+
+def load_event_itemids(data_dir: Path) -> pd.DataFrame:
+    """ Resolve every `EVENT_TABLES` variable to item IDs by label.
+
+    Lab variables are restricted to blood specimens, and ICU variables to items recorded
+    in their own source table (`d_items.linksto`). Returns one row per matched item with
+    columns `table`, `variable`, `itemid`, `label`, `category`, `evidence`. Raises if any
+    variable matches nothing, so a wrong label fails before the long extraction starts."""
+
+    icu: pd.DataFrame = load_df(files=get_files(data_dir=data_dir, file_type="d_items"),
+                                usecols=["itemid", "label", "linksto", "category"])
+    labs: pd.DataFrame = load_df(files=get_files(data_dir=data_dir, file_type="d_labitems"),
+                                 usecols=["itemid", "label", "fluid", "category"])
+
+    records: list[dict[str, str]] = []
+    missing: list[str] = []
+    for table, (source, variables) in EVENT_TABLES.items():
+        if source == "labevents":
+            items: pd.DataFrame = labs.loc[_clean_str_series(labs["fluid"]).eq("blood")]
+        else:
+            items = icu.loc[_clean_str_series(icu["linksto"]).eq(source)]
+        item_labels: pd.Series = _clean_str_series(items["label"], cutdown_whitespace=True)
+
+        for variable in variables:
+            matched: pd.DataFrame = items.loc[item_labels.isin(variable.labels)]
+            if matched.empty:
+                missing.append(f"{table}.{variable.name} {sorted(variable.labels)}")
+            records.extend({"table": table,
+                            "variable": variable.name,
+                            "itemid": str(row.itemid).strip(),
+                            "label": row.label,
+                            "category": row.category,
+                            "evidence": variable.evidence}
+                           for row in matched.itertuples(index=False))
+
+    if missing:
+        raise ValueError("No item IDs found for these variables; check their labels against "
+                         "d_items / d_labitems:\n  " + "\n  ".join(missing))
+    return pd.DataFrame(records)
 
 
 def _relevant_rows(data_dir: Path, table: str, batch: int, itemids: frozenset[str],
@@ -208,30 +319,51 @@ def find_batch_cohort(data_dir: Path, cache_dir: Path, batch: int,
     return output
 
 
+def _patient_rows(data_dir: Path, source: str, batch: int, pids: np.ndarray) -> pd.DataFrame:
+    """ Return every row of one batch of a per-patient table that belongs to `pids`. """
+    files: list[str] = [file for file in get_files(str(data_dir), file_type=source, batch=batch)
+                        if file.endswith(".parquet")]
+    if not files:
+        raise FileNotFoundError(f"Missing {source} Parquet files for batch {batch}")
+    return load_df(files=files, filter_func=lambda df: df.loc[df[pid].isin(pids)])
+
+
+def _select_variables(rows: pd.DataFrame, item_to_variable: dict[str, str]) -> pd.DataFrame:
+    """ Keep the rows whose `itemid` belongs to a study variable and label them in `variable`. """
+    itemid: pd.Series = rows["itemid"].astype("string").str.strip()
+    selected: pd.DataFrame = rows.loc[itemid.isin(item_to_variable)].copy()
+    selected["variable"] = itemid.loc[selected.index].map(item_to_variable)
+    return selected.reset_index(drop=True)
+
+
 def extract_batch_study_data(data_dir: Path,
                              pids: np.ndarray,
                              batch: int,
-                             itemids: OxygenItemIDs) -> dict[str, pd.DataFrame]:
-    """ Filter one batch of the EHR to the study cohort and return its `encounters`,
-    `spo2`, and `sao2` rows, keyed by study table name.
+                             itemids: OxygenItemIDs,
+                             event_itemids: dict[str, dict[str, str]]) -> dict[str, pd.DataFrame]:
+    """ Filter one batch of the EHR to the study cohort and return every study table,
+    keyed by study table name.
 
-    Encounters are MIMIC-IV hospital admissions. SaO2 rows are restricted to
-    arterial specimens."""
+    Per-patient tables (`PATIENT_TABLES`) keep all rows for the cohort. Event tables
+    (`EVENT_TABLES`) also keep only the study variables, given in `event_itemids` as
+    table -> {itemid: variable}. SaO2 rows are restricted to arterial specimens; lab
+    variables keep every blood specimen and their `specimen_id`, so blood gas values
+    can be matched to the SaO2 specimen later."""
 
-    # --- Encounters ---
-    admission_files: list[str] = [file for file in get_files(str(data_dir), file_type="admissions", batch=batch)
-                                  if file.endswith(".parquet")]
-    if not admission_files:
-        raise FileNotFoundError(f"Missing admissions Parquet files for batch {batch}")
-    encounters: pd.DataFrame = load_df(files=admission_files,
-                                       filter_func=lambda df: df.loc[df[pid].isin(pids)])
+    study: dict[str, pd.DataFrame] = {table: _patient_rows(data_dir, source, batch, pids)
+                                      for table, source in PATIENT_TABLES.items()}
 
-    # --- SpO2 ---
-    spo2: pd.DataFrame = _relevant_rows(data_dir, "chartevents", batch, itemids.spo2, pids=pids)
+    # --- chartevents, read once: SpO2 and vitals ---
+    chart: pd.DataFrame = _relevant_rows(data_dir, "chartevents", batch,
+                                         itemids.spo2 | frozenset(event_itemids["vitals"]), pids=pids)
+    chart_itemid: pd.Series = chart["itemid"].astype("string").str.strip()
+    study["spo2"] = chart.loc[chart_itemid.isin(itemids.spo2)].reset_index(drop=True)
+    study["vitals"] = _select_variables(chart, event_itemids["vitals"])
 
-    # --- SaO2 (arterial only) ---
+    # --- labevents, read once: SaO2 (arterial only) and labs ---
     labs: pd.DataFrame = _relevant_rows(data_dir, "labevents", batch,
-                                        itemids.sao2 | itemids.specimen_type, pids=pids)
+                                        itemids.sao2 | itemids.specimen_type | frozenset(event_itemids["labs"]),
+                                        pids=pids)
     lab_itemid: pd.Series = labs["itemid"].astype("string").str.strip()
 
     specimen: pd.DataFrame = labs.loc[lab_itemid.isin(itemids.specimen_type)]
@@ -239,14 +371,24 @@ def extract_batch_study_data(data_dir: Path,
         .str.strip().str.fullmatch(r"ART\.?|ARTERIAL", case=False, na=False)
     arterial_specimens: pd.DataFrame = specimen.loc[arterial, [pid, "specimen_id"]].drop_duplicates()
 
-    sao2: pd.DataFrame = labs.loc[lab_itemid.isin(itemids.sao2)].merge(
+    study["sao2"] = labs.loc[lab_itemid.isin(itemids.sao2)].merge(
         arterial_specimens, on=[pid, "specimen_id"], how="inner", validate="many_to_one"
     )
+    study["labs"] = _select_variables(labs, event_itemids["labs"])
 
-    return {"encounters": encounters, "spo2": spo2, "sao2": sao2}
+    # --- Remaining event tables ---
+    for table in ("vasopressors", "ventilation"):
+        source: str = EVENT_TABLES[table][0]
+        rows: pd.DataFrame = _relevant_rows(data_dir, source, batch,
+                                            frozenset(event_itemids[table]), pids=pids)
+        study[table] = _select_variables(rows, event_itemids[table])
+
+    return study
 
 
-def p04_extract_study_cohort(overwrite: bool = False):
+def p04_extract_study_cohort() -> None:
+    """ Rebuild the cohort, study tables, metrics, and summaries from scratch. Whether to
+    run at all is decided by the Slurm success marker (setup/p04_extract_study_cohort.slurm)."""
 
     all_paths: dict[str, Path] = load_paths()
 
@@ -294,6 +436,16 @@ def p04_extract_study_cohort(overwrite: bool = False):
     metrics_dir: Path = blood_gas_dir / "metrics"
     metrics_dir.mkdir(parents=True, exist_ok=True)
 
+    # Record exactly which items each variable was built from, with its literature support
+    variable_items: pd.DataFrame = load_event_itemids(data_dir)
+    write_df(df=variable_items, write_fp=str(metrics_dir / "variable_itemids.csv"))
+    print("Resolved study variables:\n" + variable_items[["table", "variable", "itemid", "label"]]
+          .to_string(index=False), flush=True)
+    event_itemids: dict[str, dict[str, str]] = {
+        table: dict(zip(rows["itemid"], rows["variable"]))
+        for table, rows in variable_items.groupby("table")
+    }
+
     parts: dict[str, list[pd.DataFrame]] = {table: [] for table in STUDY_SOURCE_TABLES}
     with ProcessPoolExecutor(max_workers=int(os.environ.get("SLURM_CPUS_PER_TASK", "1"))) as executor:
         futures: list[Future[dict[str, pd.DataFrame]]] = [
@@ -301,7 +453,8 @@ def p04_extract_study_cohort(overwrite: bool = False):
                             data_dir=data_dir,
                             pids=batch_cohort_df[pid].unique(),
                             batch=int(batch),
-                            itemids=itemids)
+                            itemids=itemids,
+                            event_itemids=event_itemids)
             for batch, batch_cohort_df in cohort.groupby(by="batch_num")
         ]
         for future in as_completed(futures):
@@ -314,16 +467,31 @@ def p04_extract_study_cohort(overwrite: bool = False):
     for table, df in study_data.items():
         write_df(df=df, write_fp=str(blood_gas_dir / f"{table}.parquet"))
 
-    # Every cohort patient should appear in all three tables
-    metrics: dict[str, int] = {"num_patients": int(cohort[pid].nunique())}
+    num_patients: int = int(cohort[pid].nunique())
+    metrics: dict[str, int] = {"num_patients": num_patients}
     for table, df in study_data.items():
         metrics[f"num_{table}"] = int(len(df))
         metrics[f"{table}_patients"] = int(df[pid].nunique())
     write_df(df=pd.DataFrame([metrics]), write_fp=str(metrics_dir / "study_metrics.csv"))
     print("Study data totals:\n" + pd.Series(metrics).to_string(), flush=True)
-    patient_counts = {metrics["num_patients"], *(metrics[f"{table}_patients"] for table in study_data)}
-    if len(patient_counts) != 1:
-        print("WARNING: cohort patients are missing from some study tables", flush=True)
+    if any(metrics[f"{table}_patients"] != num_patients for table in CORE_TABLES):
+        print(f"WARNING: cohort patients are missing from some of {list(CORE_TABLES)}", flush=True)
+
+    # How many cohort patients have each variable at least once
+    observed: pd.DataFrame = pd.concat(
+        [study_data[table].groupby("variable").agg(rows=(pid, "size"), patients=(pid, "nunique"))
+         .reset_index().assign(table=table) for table in EVENT_TABLES],
+        ignore_index=True,
+    )
+    # Keep variables with no rows at all, so a zero is recorded rather than dropped
+    coverage: pd.DataFrame = variable_items[["table", "variable"]].drop_duplicates()\
+        .merge(observed, on=["table", "variable"], how="left")\
+        .fillna({"rows": 0, "patients": 0})\
+        .astype({"rows": int, "patients": int})
+    coverage["pct_of_cohort"] = (100 * coverage["patients"] / num_patients).round(1)
+    coverage = coverage[["table", "variable", "rows", "patients", "pct_of_cohort"]]
+    write_df(df=coverage, write_fp=str(metrics_dir / "variable_coverage.csv"))
+    print("Variable coverage:\n" + coverage.to_string(index=False), flush=True)
 
     # --- 3. Data Quality Summary of the Study Data ---
     summarize_study_data(data_dir=data_dir,
@@ -365,9 +533,16 @@ def summarize_study_data(data_dir: Path, blood_gas_dir: Path, output_dir: Path) 
         if lookup_table is not None:
             df["item_name"] = df["itemid"].map(load_item_names(data_dir, lookup_table))
             configured["categorical"].append("item_name")
+        if "variable" in df.columns:
+            configured["categorical"].append("variable")
+
+        # Long tables mix many items in the same value columns, so their numerical and
+        # categorical summaries are per item (e.g. Temperature °F apart from °C)
+        grouping: dict = ({"group_by": "item_name", "group_types": ["numerical", "categorical"]}
+                          if table in EVENT_TABLES else {})
 
         summary: dict[str, pd.DataFrame] = summarize_df(df, configured_col_types=configured,
-                                                        entire_dataset=True)
+                                                        entire_dataset=True, **grouping)
 
         # Excel cannot store timezone-aware datetimes
         for sheet in summary.values():
@@ -376,20 +551,20 @@ def summarize_study_data(data_dir: Path, blood_gas_dir: Path, output_dir: Path) 
                     sheet[column] = sheet[column].dt.tz_localize(None)
         write_dataset_summary(summary, str(table_dir / f"{table}_summary.xlsx"))
 
-        for (column, _group), figure in iter_visualizations(df, configured_col_types=configured):
-            safe_column = re.sub(r"[^A-Za-z0-9_.-]", "_", column)
-            figure.savefig(visuals_dir / f"{safe_column}.png", dpi=150)
+        for (column, group), figure in iter_visualizations(df, configured_col_types=configured, **grouping):
+            name: str = column if group is None else f"{column}__{group}"
+            safe_name = re.sub(r"[^A-Za-z0-9_.-]", "_", name)
+            figure.savefig(visuals_dir / f"{safe_name}.png", dpi=150)
             plt.close(figure)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--overwrite", action="store_true", help="Rebuild the cohort and study data")
-    args = parser.parse_args()
+    parser.parse_args()
 
     if not (load_paths()["status_dir"] / "p02_success.txt").is_file():
         parser.error("p02 has not completed successfully; run curation first")
 
-    p04_extract_study_cohort(overwrite=args.overwrite)
+    p04_extract_study_cohort()
     print("p04 completed successfully.", flush=True)
