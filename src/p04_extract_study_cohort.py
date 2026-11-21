@@ -23,7 +23,10 @@ Steps
 from __future__ import annotations
 
 import argparse
+import hashlib
+import json
 import os
+import shutil
 import re
 from dataclasses import dataclass
 from pathlib import Path
@@ -507,26 +510,96 @@ def extract_batch_study_data(data_dir: Path,
     return study
 
 
-def p04_extract_study_cohort() -> None:
-    """ Rebuild the cohort, study tables, metrics, and summaries from scratch. Whether to
-    run at all is decided by the Slurm success marker (setup/p04_extract_study_cohort.slurm)."""
+def _run_settings() -> dict[str, object]:
+    """ Settings the cohort and study tables depend on; outputs built under other settings
+    are never reused. """
+    return {"TIMEDIFF_MINS": TIMEDIFF_MINS,
+            "study_variables_sha256": hashlib.sha256(STUDY_VARIABLES_FP.read_bytes()).hexdigest()}
+
+
+def _delete(path: Path) -> None:
+    print(f"Deleting {path}", flush=True)
+    if path.is_dir():
+        shutil.rmtree(path)
+    else:
+        path.unlink()
+
+
+def p04_extract_study_cohort(overwrite: bool = False) -> None:
+    """ Build the cohort (1), study tables and metrics (2), and summaries (3).
+
+    Each step is skipped when its outputs already exist, so deleting only the summary
+    folder regenerates only the summaries. A step that does run invalidates the steps
+    after it, which are then rebuilt too. Outputs built with a different TIMEDIFF_MINS or
+    config/study_variables.yml raise instead of being reused. `overwrite=True` deletes
+    every previous p04 output and rebuilds all three steps."""
 
     all_paths: dict[str, Path] = load_paths()
-
-    # --- 1. Create Cohort File ---
     lookup_dir: Path = all_paths["lookup_dir"]
-    cohort_fp: Path = lookup_dir / "blood_gas_cohort.parquet"
-
-    cache_dir: Path = lookup_dir / "_cache" / "blood_gas_cohort"
-    cache_dir.mkdir(parents=True, exist_ok=True)
-
     data_dir: Path = all_paths["curated_dir"]
 
-    itemids = load_oxygen_itemids(data_dir)
-    print(f"Resolved item IDs: "
-          f"SpO2={sorted(itemids.spo2)}, "
-          f"SO2={sorted(itemids.sao2)}, "
-          f"specimen={sorted(itemids.specimen_type)}")
+    cohort_fp: Path = lookup_dir / "blood_gas_cohort.parquet"
+    cache_dir: Path = lookup_dir / "_cache" / "blood_gas_cohort"
+    settings_fp: Path = cache_dir / "run_settings.json"
+    blood_gas_dir: Path = data_dir / "blood_gas_study"
+    metrics_dir: Path = blood_gas_dir / "metrics"
+    summary_dir: Path = blood_gas_dir / "summary"
+
+    # --- 0. Previous Outputs ---
+    previous: list[Path] = [path for path in (cohort_fp, cache_dir, blood_gas_dir) if path.exists()]
+    if overwrite:
+        for path in previous:
+            _delete(path)
+    else:
+        settings: dict[str, object] = _run_settings()
+        saved: object = json.loads(settings_fp.read_text(encoding="utf-8")) if settings_fp.exists() else None
+        if previous and saved != settings:
+            raise ValueError("Existing p04 outputs were built with different settings "
+                             f"(saved {saved}, now {settings}); rerun with --overwrite to rebuild them")
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    settings_fp.write_text(json.dumps(_run_settings(), indent=2), encoding="utf-8")
+
+    itemids: OxygenItemIDs | None = None
+
+    def oxygen_itemids() -> OxygenItemIDs:
+        nonlocal itemids
+        if itemids is None:
+            itemids = load_oxygen_itemids(data_dir)
+            print(f"Resolved item IDs: SpO2={sorted(itemids.spo2)}, SO2={sorted(itemids.sao2)}, "
+                  f"specimen={sorted(itemids.specimen_type)}", flush=True)
+        return itemids
+
+    # --- 1. Create Cohort File ---
+    if cohort_fp.exists():
+        print(f"Step 1 skipped, cohort exists: {cohort_fp}", flush=True)
+        cohort: pd.DataFrame = load_df(files=str(cohort_fp), usecols=[pid, "batch_num"])
+    else:
+        # Everything downstream was built from the old cohort
+        if blood_gas_dir.exists():
+            _delete(blood_gas_dir)
+        cohort = build_cohort(data_dir, cache_dir, cohort_fp, oxygen_itemids())
+
+    # --- 2. Isolate Relevant Data (one file per study table) and Create Metrics ---
+    step2_outputs: list[Path] = [*(blood_gas_dir / f"{table}.parquet" for table in STUDY_SOURCE_TABLES),
+                                 *(metrics_dir / name for name in STEP2_METRICS)]
+    if all(path.exists() for path in step2_outputs):
+        print(f"Step 2 skipped, study tables and metrics exist in {blood_gas_dir}", flush=True)
+    else:
+        # Summaries describe the old study tables
+        if summary_dir.exists():
+            _delete(summary_dir)
+        write_study_data(data_dir, blood_gas_dir, metrics_dir, cohort, oxygen_itemids())
+
+    # --- 3. Data Quality Summary of the Study Data (skips tables already summarized) ---
+    summarize_study_data(data_dir=data_dir, blood_gas_dir=blood_gas_dir, output_dir=summary_dir)
+
+
+# Metrics files written by step 2
+STEP2_METRICS: tuple[str, ...] = ("variable_itemids.csv", "study_metrics.csv", "variable_coverage.csv")
+
+
+def build_cohort(data_dir: Path, cache_dir: Path, cohort_fp: Path, itemids: OxygenItemIDs) -> pd.DataFrame:
+    """ Step 1: find the cohort in every batch, combine, and write it to `cohort_fp`. """
 
     chart_files: list[str] = get_files(str(data_dir), file_type="chartevents")
     batches: list[int] = sorted({int(match.group(1)) for file in chart_files
@@ -537,32 +610,33 @@ def p04_extract_study_cohort() -> None:
     cohort_files: list[str] = []
     with ProcessPoolExecutor(max_workers=int(os.environ.get("SLURM_CPUS_PER_TASK", "1"))) as executor:
         futures: list[Future[Path]] = [
-            executor.submit(find_batch_cohort, 
-                            data_dir=data_dir, 
+            executor.submit(find_batch_cohort,
+                            data_dir=data_dir,
                             cache_dir=cache_dir,
-                            batch=batch, 
+                            batch=batch,
                             itemids=itemids)
             for batch in batches
         ]
         for future in as_completed(futures):
             cohort_files.append(str(future.result()))
 
-    # Combine and save
     cohort: pd.DataFrame = load_df(files=cohort_files, usecols=[pid, "batch_num"])
     cohort["batch_num"] = cohort["batch_num"].astype("Int64")
-    write_df(df=cohort, write_fp=str(cohort_fp))
     if cohort.empty:
         raise ValueError(f"No patients have an arterial SaO2 with an SpO2 within the {TIMEDIFF_MINS} "
                          "minutes before it; check the item IDs printed above and the curated data")
+    write_df(df=cohort, write_fp=str(cohort_fp))
+    return cohort
 
-    # --- 2. Isolate Relevant Data (one file per study table) and Create Metrics ---
-    blood_gas_dir: Path = data_dir / "blood_gas_study"
-    metrics_dir: Path = blood_gas_dir / "metrics"
+
+def write_study_data(data_dir: Path, blood_gas_dir: Path, metrics_dir: Path,
+                     cohort: pd.DataFrame, itemids: OxygenItemIDs) -> None:
+    """ Step 2: write one file per study table for the cohort, plus the metrics files. """
+
     metrics_dir.mkdir(parents=True, exist_ok=True)
 
     # Record exactly which items each variable was built from, with its literature support
     variable_items: pd.DataFrame = load_event_itemids(data_dir)
-    write_df(df=variable_items, write_fp=str(metrics_dir / "variable_itemids.csv"))
     print("Resolved study variables:\n" + variable_items[["table", "variable", "itemid", "label"]]
           .to_string(index=False), flush=True)
     event_itemids: dict[str, dict[str, str]] = {
@@ -596,7 +670,6 @@ def p04_extract_study_cohort() -> None:
     for table, df in study_data.items():
         metrics[f"num_{table}"] = int(len(df))
         metrics[f"{table}_patients"] = int(df[pid].nunique())
-    write_df(df=pd.DataFrame([metrics]), write_fp=str(metrics_dir / "study_metrics.csv"))
     print("Study data totals:\n" + pd.Series(metrics).to_string(), flush=True)
     if any(metrics[f"{table}_patients"] != num_patients for table in CORE_TABLES):
         print(f"WARNING: cohort patients are missing from some of {list(CORE_TABLES)}", flush=True)
@@ -614,19 +687,20 @@ def p04_extract_study_cohort() -> None:
         .astype({"rows": int, "patients": int})
     coverage["pct_of_cohort"] = (100 * coverage["patients"] / num_patients).round(1)
     coverage = coverage[["table", "variable", "rows", "patients", "pct_of_cohort"]]
-    write_df(df=coverage, write_fp=str(metrics_dir / "variable_coverage.csv"))
     print("Variable coverage:\n" + coverage.to_string(index=False), flush=True)
 
-    # --- 3. Data Quality Summary of the Study Data ---
-    summarize_study_data(data_dir=data_dir,
-                         blood_gas_dir=blood_gas_dir,
-                         output_dir=blood_gas_dir / "summary")
+    # Metrics last: their presence (STEP2_METRICS) marks step 2 as complete
+    write_df(df=variable_items, write_fp=str(metrics_dir / "variable_itemids.csv"))
+    write_df(df=pd.DataFrame([metrics]), write_fp=str(metrics_dir / "study_metrics.csv"))
+    write_df(df=coverage, write_fp=str(metrics_dir / "variable_coverage.csv"))
 
 
 def summarize_study_data(data_dir: Path, blood_gas_dir: Path, output_dir: Path) -> None:
     """ Summarize every row of each study table file in `blood_gas_dir`.
 
-    Writes `<table>_summary.xlsx` and per-column figures to `output_dir/<table>`.
+    Writes per-column figures and then `<table>_summary.xlsx` to `output_dir/<table>`.
+    The workbook is written last, so a table whose workbook exists is complete and is
+    skipped; a table folder without one (an interrupted run) is cleared and redone.
     Column types come from the MIMIC table each study table was filtered from, and
     item labels come from the dictionaries in `data_dir`."""
 
@@ -634,8 +708,14 @@ def summarize_study_data(data_dir: Path, blood_gas_dir: Path, output_dir: Path) 
     supported: tuple[str, ...] = ("binary", "categorical", "date", "id", "numerical")
 
     for table, source_table in STUDY_SOURCE_TABLES.items():
-        print(f"Summarizing {table}", flush=True)
         table_dir: Path = output_dir / table
+        workbook_fp: Path = table_dir / f"{table}_summary.xlsx"
+        if workbook_fp.exists():
+            print(f"Summary of {table} skipped, exists: {workbook_fp}", flush=True)
+            continue
+        if table_dir.exists():
+            _delete(table_dir)  # partial output of an interrupted run
+        print(f"Summarizing {table}", flush=True)
         visuals_dir: Path = table_dir / "visuals"
         visuals_dir.mkdir(parents=True, exist_ok=True)
 
@@ -673,26 +753,31 @@ def summarize_study_data(data_dir: Path, blood_gas_dir: Path, output_dir: Path) 
         summary: dict[str, pd.DataFrame] = summarize_df(df, configured_col_types=configured,
                                                         entire_dataset=True, **stratify)
 
-        # Excel cannot store timezone-aware datetimes
-        for sheet in summary.values():
-            for column in sheet.columns:
-                if isinstance(sheet[column].dtype, pd.DatetimeTZDtype):
-                    sheet[column] = sheet[column].dt.tz_localize(None)
-        write_dataset_summary(summary, str(table_dir / f"{table}_summary.xlsx"))
-
         for (column, group), figure in iter_visualizations(df, configured_col_types=configured,
                                                            max_categories=MAX_PLOT_CATEGORIES, **stratify):
             name: str = column if group is None else f"{column}__{group}"
             figure.savefig(visuals_dir / f"{re.sub(r'[^A-Za-z0-9_.-]', '_', name)}.png", dpi=150)
             plt.close(figure)
 
+        # Excel cannot store timezone-aware datetimes
+        for sheet in summary.values():
+            for column in sheet.columns:
+                if isinstance(sheet[column].dtype, pd.DatetimeTZDtype):
+                    sheet[column] = sheet[column].dt.tz_localize(None)
+        # Written last: its presence marks this table's summary as complete
+        write_dataset_summary(summary, str(workbook_fp))
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.parse_args()
+    parser.add_argument("--overwrite", action="store_true",
+                        help="Delete all previous p04 outputs (cohort, study tables, metrics, summaries) and "
+                             "rebuild everything. Without it, steps whose outputs exist are skipped.")
+    args = parser.parse_args()
 
     if not (load_paths()["status_dir"] / "p02_success.txt").is_file():
         parser.error("p02 has not completed successfully; run curation first")
 
-    p04_extract_study_cohort()
+    p04_extract_study_cohort(overwrite=args.overwrite)
     print("p04 completed successfully.", flush=True)

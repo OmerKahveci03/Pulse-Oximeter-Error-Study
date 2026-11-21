@@ -33,8 +33,12 @@ python_bin="$env_dir/bin/python"
 [[ -x "$python_bin" ]] || { echo "Missing Conda Python: $python_bin. Run p00 first." >&2; exit 1; }
 cd -- "$repo_dir"
 echo "[SLURM] Account: ${SLURM_JOB_ACCOUNT:-unknown}; started at: $(date)"
-# p04 always rebuilds everything; --overwrite only bypasses the success marker above.
-"$python_bin" -u "$repo_dir/src/p04_extract_study_cohort.py"
+args=()
+if [[ "$overwrite" == true ]]; then
+  # Also deletes all previous p04 outputs before rebuilding
+  args+=(--overwrite)
+fi
+"$python_bin" -u "$repo_dir/src/p04_extract_study_cohort.py" "${args[@]}"
 echo "[SLURM] Finished at: $(date)"
 
 # Mark success only after the study data and its summary have been written.
