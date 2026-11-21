@@ -36,6 +36,10 @@ how they justify the variables we extract and the models we try.
   the ABG gives at most one SpO2 per ABG. p04 used to pair the other way round; this was
   fixed in `find_batch_cohort`. A symmetric ±10-minute window is the natural sensitivity
   analysis (the "within 10 minutes of each other" papers above).
+- **Covariate timing (proposed 2026-11-21):** every covariate is timed against the ABG,
+  looking back only, taking the most recent value in the same admission and keeping its
+  time gap. Per-variable windows, each with its evidence and confidence, are in
+  [clinical_variables.md](clinical_variables.md#timing-relative-to-the-paired-measurement).
 - **Open: one pair per encounter or all pairs?** `[Wong2021]`, `[Matos2024]` and
   `[Mettler2024]` keep only the first pair per encounter or patient. `[Sjoding2020]` and
   `[Valbuena2022]` keep all pairs. Keeping all pairs suits the mixed-effects models in Aim 1.

@@ -1,0 +1,179 @@
+# Study variables for the blood gas study (read by src/p04_extract_study_cohort.py).
+#
+# This file is the source of truth for WHICH variables are extracted, WHERE they come
+# from, and HOW CLOSE to the SpO2–SaO2 pair they must be. The rationale and quotes behind
+# each choice are in literature/clinical_variables.md and literature/papers.md; the
+# `evidence` keys below refer to entries there. Any malformed entry raises on load.
+#
+# patient_tables: study table -> curated MIMIC table. All rows for cohort patients are kept.
+#
+# event_tables: long tables filtered to cohort patients AND to these variables.
+#   source:  curated MIMIC table (must have an `itemid` column)
+#   fluid:   labevents only; d_labitems.fluid every variable must match
+#   variables.<name>:
+#     labels:     d_items / d_labitems labels (matched case-insensitively, whitespace collapsed)
+#     categories: optional; restricts matches to these dictionary categories
+#     window:     timing relative to the ABG draw (SaO2 charttime), looking back only:
+#                   before_minutes: N    most recent value at most N minutes before the ABG
+#                   same_specimen: true  same ABG specimen_id as the SaO2 (labevents only);
+#                                        may be combined with before_minutes as a fallback
+#                   active_at_abg: true  interval running at the ABG (starttime <= ABG <= endtime)
+#                   same_admission: true any value in the same hospital admission
+#     evidence:   keys in literature/papers.md
+#     confidence: sourced          - window taken from a paper whose methods were read in full
+#                 sourced_summary  - from a search summary; confirm in the full text before citing
+#                 reasoned         - no paper found; justified by what the variable is
+#
+# Windows are not applied by p04 (it extracts raw data for the quality audit); they are
+# for the step that builds the analysis table from the pairs.
+
+patient_tables:
+  patients: patients
+  encounters: admissions
+  icustays: icustays
+  diagnoses: diagnoses_icd
+
+event_tables:
+  vitals:
+    source: chartevents
+    variables:
+      heart_rate:
+        labels: [heart rate]
+        window: {before_minutes: 10}
+        evidence: [Sato2025, Martins2024]
+        confidence: sourced
+      respiratory_rate:
+        labels: [respiratory rate]
+        window: {before_minutes: 10}
+        evidence: [Sato2025, Mettler2024, Martins2024]
+        confidence: sourced
+      mean_arterial_pressure:
+        labels: [arterial blood pressure mean, non invasive blood pressure mean]
+        window: {before_minutes: 10}
+        evidence: [Sato2025, Martins2024]
+        confidence: sourced
+      temperature:
+        labels: [temperature fahrenheit, temperature celsius]
+        window: {before_minutes: 180}
+        evidence: [Sato2025, Martins2024, TwoCentre]
+        confidence: sourced
+      fio2:
+        labels: [inspired o2 fraction]
+        window: {before_minutes: 240}
+        evidence: [Gottlieb2022, CovidICU]
+        confidence: reasoned
+      weight:
+        labels: [admission weight (kg)]
+        window: {same_admission: true}
+        evidence: [Sato2025]
+        confidence: reasoned
+      height:
+        labels: [height (cm)]
+        window: {same_admission: true}
+        evidence: [Sato2025]
+        confidence: reasoned
+
+  labs:
+    source: labevents
+    fluid: blood
+    variables:
+      pco2:
+        labels: [pco2]
+        window: {same_specimen: true}
+        evidence: [Mettler2024]
+        confidence: reasoned
+      po2:
+        labels: [po2]
+        window: {same_specimen: true}
+        evidence: [CovidICU]
+        confidence: reasoned
+      ph:
+        labels: [ph]
+        window: {same_specimen: true}
+        evidence: [SepsisED]
+        confidence: reasoned
+      lactate:
+        labels: [lactate]
+        window: {same_specimen: true, before_minutes: 240}
+        evidence: [Matos2024, Martins2024, SepsisED]
+        confidence: sourced_summary
+      hemoglobin_blood_gas:
+        labels: [hemoglobin]
+        categories: [blood gas]
+        window: {same_specimen: true}
+        evidence: [Mettler2024, Martins2024]
+        confidence: reasoned
+      hemoglobin:
+        labels: [hemoglobin]
+        categories: [hematology]
+        window: {before_minutes: 1440}
+        evidence: [Mettler2024, Martins2024, Matos2024]
+        confidence: sourced_summary
+      carboxyhemoglobin:
+        labels: [carboxyhemoglobin]
+        window: {same_specimen: true}
+        evidence: [Reviews]
+        confidence: reasoned
+      methemoglobin:
+        labels: [methemoglobin]
+        window: {same_specimen: true}
+        evidence: [Reviews]
+        confidence: reasoned
+      creatinine:
+        labels: [creatinine]
+        window: {before_minutes: 1440}
+        evidence: [Mettler2024, Martins2024, Matos2024, Wong2021]
+        confidence: sourced_summary
+      albumin:
+        labels: [albumin]
+        window: {before_minutes: 1440}
+        evidence: [Martins2024, Matos2024]
+        confidence: sourced_summary
+      bilirubin_total:
+        labels: ["bilirubin, total"]
+        window: {before_minutes: 1440}
+        evidence: [Reviews, Matos2024]
+        confidence: sourced_summary
+
+  vasopressors:
+    source: inputevents
+    variables:
+      norepinephrine:
+        labels: [norepinephrine]
+        window: {active_at_abg: true}
+        evidence: [Sato2025, ECMO]
+        confidence: reasoned
+      epinephrine:
+        labels: [epinephrine]
+        window: {active_at_abg: true}
+        evidence: [Sato2025, ECMO]
+        confidence: reasoned
+      phenylephrine:
+        labels: [phenylephrine]
+        window: {active_at_abg: true}
+        evidence: [Sato2025, ECMO]
+        confidence: reasoned
+      vasopressin:
+        labels: [vasopressin]
+        window: {active_at_abg: true}
+        evidence: [Sato2025, ECMO]
+        confidence: reasoned
+      dopamine:
+        labels: [dopamine]
+        window: {active_at_abg: true}
+        evidence: [Sato2025, ECMO]
+        confidence: reasoned
+
+  ventilation:
+    source: procedureevents
+    variables:
+      invasive_ventilation:
+        labels: [invasive ventilation]
+        window: {active_at_abg: true}
+        evidence: [Sato2025, CovidICU]
+        confidence: reasoned
+      noninvasive_ventilation:
+        labels: [non-invasive ventilation]
+        window: {active_at_abg: true}
+        evidence: [Sato2025, CovidICU]
+        confidence: reasoned

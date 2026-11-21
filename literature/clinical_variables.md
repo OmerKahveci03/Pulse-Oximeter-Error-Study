@@ -7,9 +7,73 @@ cohort. Keys in **Evidence** refer to [papers.md](papers.md).
 `d_labitems` before use. p04 already looks up SpO2 and SaO2 item IDs by label, and the
 same approach should be used here.
 
-**Timing:** following `[Matos2024]`, take each covariate's most recent value at or before
-the ABG time, and keep a column for how long before the ABG it was recorded. That lets the
-data quality step report how fresh each covariate is.
+**Timing:** see [Timing relative to the paired measurement](#timing-relative-to-the-paired-measurement)
+below for how close each variable must be to the SpO2–SaO2 pair to count.
+
+## Timing relative to the paired measurement
+
+**Status: proposed, not yet applied.** The windows below are recorded as `window` in
+[`config/study_variables.yml`](../config/study_variables.yml). p04 extracts every value for
+cohort patients with no time filter, on purpose (audit first, clean later). These rules are
+for the step that builds the analysis table from the pairs.
+
+Hemoglobin is split into two variables: `hemoglobin_blood_gas`, from the same ABG specimen,
+and `hemoglobin`, the hematology lab within 24 h. They're told apart by the `d_labitems`
+category.
+
+### Rules that apply to every variable
+1. **Anchor on the ABG time** (the SaO2 `charttime`, i.e. when the specimen was drawn). The
+   SpO2 is already matched to the ABG, so every covariate is timed against the ABG.
+   *Basis:* `[Wong2021]` times SOFA "at the time of ABG measurement"; `[Matos2024]` times all
+   covariates from the ABG.
+2. **Look back only: use values at or before the ABG.** A value recorded after the draw can
+   reflect treatment changed in response to the result, the same reason SpO2 is taken
+   before the ABG. *Basis:* `[Matos2024]` uses the most recent value before the ABG;
+   `[Wong2021]` takes baseline labs "before the ABG measurement". `[Sato2025]` says only
+   "within N minutes of the SaO2 reading", with no direction.
+3. **Take the most recent value in the window, and keep its time gap.** Saving the gap
+   (minutes before the ABG) as a column lets any window be tightened later without
+   re-extracting, the same as the pairing window. *Basis:* `[Matos2024]`'s per-covariate time-delta column.
+4. **Same hospital stay** (`hadm_id`) as the ABG. A value from another admission is never
+   used, whatever the window.
+5. **Missing within the window means missing.** Don't fill in values in this step. Record
+   coverage at each window, then decide imputation separately. `[Martins2024]` used
+   normal-range midpoints; `[Wong2021]` flagged missing covariates with a binary indicator.
+
+### Per-variable windows
+
+**Confidence** says how strongly the window is supported:
+- **Sourced:** taken from a paper whose methods we read in full.
+- **Sourced (summary):** from a search summary only; confirm in the full text before citing.
+- **Reasoned:** no paper found, so it's justified by what the variable is. Choose the final
+  value from the pair-level coverage data.
+
+| Variable(s) | Window, before the ABG | Evidence | Confidence |
+|---|---|---|---|
+| SpO2 (the pair) | Closest SpO2 ≤ 5 min (primary); extracted up to 30 min for sensitivity analyses | `[Wong2021]` "closest Spo2 value recorded within the previous 5 minutes"; `[Matos2024]` [−5, 0] min | Sourced |
+| pCO2, pO2, pH, blood gas hemoglobin, carboxyhemoglobin, methemoglobin | **Same ABG specimen** (`specimen_id`): no window needed | Measured on the same blood sample as the SaO2 | Reasoned (by definition) |
+| Lactate | Same ABG specimen if available; otherwise most recent ≤ 4 h | `[Matos2024]`: volatile labs such as lactate ≤ 4 h before the SaO2 | Sourced (summary) |
+| Heart rate, respiratory rate, mean arterial pressure | Most recent ≤ 10 min | `[Sato2025]`: "MBP, RR, and HR measurements were needed within 10 minutes of the SaO₂ reading" | Sourced (we add "before"; Sato doesn't state a direction) |
+| Temperature | Most recent ≤ 3 h | `[Sato2025]`: "body temperature should be recorded within 3 hours of the SaO₂ measurement" | Sourced (direction added as above) |
+| Creatinine, albumin, total bilirubin, hematology hemoglobin | Most recent ≤ 24 h | `[Matos2024]`: labs drawn daily (e.g. basic metabolic panel) use a 24 h window. `[Wong2021]` used "the last serum lactate and serum creatinine levels in a 7-day window before the ABG" (use as a wider sensitivity window) | Sourced (summary) |
+| FiO2 | Most recent setting ≤ 4 h | No paper found. Settings stay in effect until changed, but a stale value may not reflect current support. `[Gottlieb2022]` studied oxygen delivery, not covariate timing | Reasoned |
+| Vasopressors (any; each drug) | **Running at the ABG time**: `starttime ≤ ABG ≤ endtime` | `[Sato2025]` uses vasopressor yes/no but doesn't state timing. An infusion interval is either active at the draw or not | Reasoned |
+| Invasive / non-invasive ventilation | **Interval active at the ABG time** | `[Sato2025]` uses invasive ventilation yes/no, timing not stated | Reasoned |
+| Weight, height (BMI) | Any value in the same admission; the admission weight is recorded once | `[Sato2025]` uses BMI with no timing stated. Changes slowly | Reasoned |
+| Age, sex, race | Fixed per patient (age from `anchor_age` at the ABG year) | — | — |
+| SOFA (not yet extracted) | At the time of the ABG | `[Wong2021]`: "compared at the time of ABG measurement by ... organ failure scores (SOFA, RSOFA, CVSOFA)" | Sourced |
+
+### Outcome windows (after the ABG; for secondary analyses)
+| Outcome | Window | Evidence |
+|---|---|---|
+| Organ dysfunction | SOFA and CVSOFA 24 h after the ABG | `[Wong2021]`: "SOFA and CVSOFA scores measured 24 hours after the baseline ABG measurement" |
+| Lab change (lactate, creatinine) | First value in a 7-day window starting 24 h after the ABG, compared with the last value in the 7 days before | `[Wong2021]` |
+| In-hospital mortality | Rest of the admission (`hospital_expire_flag`) | `[Wong2021]` |
+
+### Still to decide, using pair-level coverage
+- Final windows for the "Reasoned" rows, and whether the 24 h lab window loses too many pairs.
+- Whether to require *all* Priority 1 covariates for a pair to enter a model, as
+  `[Sato2025]` did (it excluded any record with missing data), or to keep pairs with missing values.
 
 ## Priority 1: core to both aims
 
@@ -64,7 +128,12 @@ motion artifact. The FDA2025 guidance and the two-centre study treat several of 
 important.
 
 ## Status in p04
-Extracted by p04 (`PATIENT_TABLES` and `EVENT_TABLES` in `src/p04_extract_study_cohort.py`):
+The variables, their source tables, labels and timing windows are defined in
+[`config/study_variables.yml`](../config/study_variables.yml), the single source of
+truth that p04 reads. This file explains *why*; the YAML says *what*. Change windows in
+the YAML and keep this file's rationale in step.
+
+Extracted by p04:
 the Priority 1 and 2 variables except **SOFA** (needs a derived-score step) and **ventilator
 mode** (only the `procedureevents` invasive and non-invasive ventilation intervals are
 extracted). Priority 3 (dyshemoglobins, bilirubin) is extracted, and outcome tables

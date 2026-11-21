@@ -32,6 +32,7 @@ from concurrent.futures import Future, ProcessPoolExecutor, as_completed
 import pandas as pd
 import numpy as np
 import pyarrow.parquet as pq
+import yaml
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
@@ -47,71 +48,163 @@ from p03_analyze_data import ITEM_LOOKUP_TABLES, load_analysis_types, load_item_
 # TIMEDIFF_MINS = 5
 TIMEDIFF_MINS = 30
 
-# Per-patient tables copied whole for cohort patients: study table -> curated MIMIC table.
-PATIENT_TABLES: dict[str, str] = {"patients": "patients",
-                                  "encounters": "admissions",
-                                  "icustays": "icustays",
-                                  "diagnoses": "diagnoses_icd"}
+REPO_DIR: Path = Path(__file__).resolve().parents[1]
+STUDY_VARIABLES_FP: Path = REPO_DIR / "config" / "study_variables.yml"
+PAPERS_FP: Path = REPO_DIR / "literature" / "papers.md"
+
+WINDOW_KEYS: frozenset[str] = frozenset({"before_minutes", "same_specimen", "active_at_abg", "same_admission"})
+CONFIDENCE_LEVELS: frozenset[str] = frozenset({"sourced", "sourced_summary", "reasoned"})
 
 
 @dataclass(frozen=True)
 class EventVariable:
-    """ One clinical variable in a long event table, found by its dictionary label(s).
+    """ One clinical variable in a long event table, as defined in config/study_variables.yml.
 
-    `labels` are matched case-insensitively against `d_items` / `d_labitems`.
-    `evidence` names the supporting entries in literature/papers.md."""
+    `labels` (and optional `categories`) are matched case-insensitively against
+    `d_items` / `d_labitems`. `window` is the timing rule relative to the ABG; `evidence`
+    names the supporting entries in literature/papers.md."""
     name: str
     labels: frozenset[str]
-    evidence: str
+    categories: frozenset[str] | None
+    window: tuple[tuple[str, int | bool], ...]
+    evidence: tuple[str, ...]
+    confidence: str
 
 
-def _var(name: str, *labels: str, evidence: str) -> EventVariable:
-    return EventVariable(name=name, labels=frozenset(labels), evidence=evidence)
+@dataclass(frozen=True)
+class EventTable:
+    source: str
+    fluid: str | None
+    variables: tuple[EventVariable, ...]
 
 
-# Long event tables, filtered to cohort patients AND to these variables:
-# study table -> (curated MIMIC table, variables). Rationale: literature/clinical_variables.md
-EVENT_TABLES: dict[str, tuple[str, tuple[EventVariable, ...]]] = {
-    "vitals": ("chartevents", (
-        _var("heart_rate", "heart rate", evidence="Martins2024, Sato2025"),
-        _var("respiratory_rate", "respiratory rate", evidence="Mettler2024, Martins2024"),
-        _var("temperature", "temperature fahrenheit", "temperature celsius",
-             evidence="Martins2024, two-centre study"),
-        _var("mean_arterial_pressure", "arterial blood pressure mean", "non invasive blood pressure mean",
-             evidence="Martins2024, Sato2025"),
-        _var("fio2", "inspired o2 fraction", evidence="Gottlieb2022, COVID ICU study"),
-        _var("weight", "admission weight (kg)", evidence="Sato2025 (BMI)"),
-        _var("height", "height (cm)", evidence="Sato2025 (BMI)"),
-    )),
-    # Restricted to blood specimens
-    "labs": ("labevents", (
-        _var("lactate", "lactate", evidence="Martins2024, sepsis ED study"),
-        _var("hemoglobin", "hemoglobin", evidence="Mettler2024, Martins2024"),
-        _var("pco2", "pco2", evidence="Mettler2024"),
-        _var("po2", "po2", evidence="COVID ICU study (PaO2/FiO2)"),
-        _var("ph", "ph", evidence="sepsis ED study (acidosis)"),
-        _var("creatinine", "creatinine", evidence="Mettler2024, Martins2024"),
-        _var("albumin", "albumin", evidence="Martins2024"),
-        _var("carboxyhemoglobin", "carboxyhemoglobin", evidence="narrative reviews (dyshemoglobins)"),
-        _var("methemoglobin", "methemoglobin", evidence="narrative reviews (dyshemoglobins)"),
-        _var("bilirubin_total", "bilirubin, total", evidence="narrative reviews"),
-    )),
-    "vasopressors": ("inputevents", tuple(
-        _var(drug, drug, evidence="Sato2025, ECMO studies")
-        for drug in ("norepinephrine", "epinephrine", "phenylephrine", "vasopressin", "dopamine")
-    )),
-    "ventilation": ("procedureevents", (
-        _var("invasive_ventilation", "invasive ventilation", evidence="Sato2025, COVID ICU study"),
-        _var("noninvasive_ventilation", "non-invasive ventilation", evidence="Sato2025, COVID ICU study"),
-    )),
-}
+class _UniqueKeyLoader(yaml.SafeLoader):
+    """ SafeLoader that raises on duplicate mapping keys instead of keeping the last one. """
+
+    def construct_mapping(self, node, deep=False):
+        keys: list = [self.construct_object(key_node, deep=deep) for key_node, _ in node.value]
+        duplicates: list = sorted({str(key) for key in keys if keys.count(key) > 1})
+        if duplicates:
+            raise ValueError(f"{STUDY_VARIABLES_FP.name}: duplicate keys {duplicates} "
+                             f"(line {node.start_mark.line + 1})")
+        return super().construct_mapping(node, deep=deep)
+
+
+def _normalized(text: str) -> str:
+    """ Same normalization as `_clean_str_series(..., cutdown_whitespace=True)`. """
+    return re.sub(r"\s+", " ", text.strip().casefold())
+
+
+def _require(condition: bool, where: str, message: str) -> None:
+    if not condition:
+        raise ValueError(f"{STUDY_VARIABLES_FP.name}: {where}: {message}")
+
+
+def _string_list(value: object, where: str) -> list[str]:
+    _require(isinstance(value, list) and bool(value)
+             and all(isinstance(item, str) and item.strip() for item in value),
+             where, f"must be a non-empty list of strings, got {value!r}")
+    return value  # type: ignore[return-value]
+
+
+def _check_keys(entry: object, where: str, required: set[str], optional: set[str] = frozenset()) -> dict:
+    _require(isinstance(entry, dict), where, f"must be a mapping, got {type(entry).__name__}")
+    keys: set[str] = set(entry)  # type: ignore[arg-type]
+    _require(required <= keys, where, f"missing {sorted(required - keys)}")
+    _require(keys <= required | optional, where, f"unknown keys {sorted(keys - required - optional)}")
+    return entry  # type: ignore[return-value]
+
+
+def _parse_window(window: object, where: str, source: str) -> tuple[tuple[str, int | bool], ...]:
+    _require(isinstance(window, dict) and bool(window), where, "must be a non-empty mapping")
+    keys: set[str] = set(window)  # type: ignore[arg-type]
+    _require(keys <= WINDOW_KEYS, where, f"unknown keys {sorted(keys - WINDOW_KEYS)}")
+    for flag in keys - {"before_minutes"}:
+        _require(window[flag] is True, where, f"{flag} must be true")  # type: ignore[index]
+    if "before_minutes" in keys:
+        minutes = window["before_minutes"]  # type: ignore[index]
+        _require(isinstance(minutes, int) and not isinstance(minutes, bool) and minutes > 0,
+                 where, f"before_minutes must be a positive integer, got {minutes!r}")
+    exclusive: set[str] = keys & {"active_at_abg", "same_admission"}
+    _require(not exclusive or keys == exclusive, where,
+             f"{sorted(exclusive)} cannot be combined with other window keys")
+    _require("same_specimen" not in keys or source == "labevents", where,
+             "same_specimen only applies to labevents")
+    return tuple(sorted(window.items()))  # type: ignore[union-attr]
+
+
+def load_study_variables(path: Path = STUDY_VARIABLES_FP) -> tuple[dict[str, str], dict[str, EventTable]]:
+    """ Load and strictly validate config/study_variables.yml.
+
+    Returns (patient_tables, event_tables). Any malformed entry, unknown key, duplicate
+    variable name, or evidence key missing from literature/papers.md raises ValueError."""
+
+    config: object = yaml.load(path.read_text(encoding="utf-8"), Loader=_UniqueKeyLoader)
+    config = _check_keys(config, "top level", {"patient_tables", "event_tables"})
+    known_evidence: set[str] = set(re.findall(r"\[([A-Z][A-Za-z0-9]+)\]", PAPERS_FP.read_text(encoding="utf-8")))
+
+    patient_tables: object = config["patient_tables"]
+    _require(isinstance(patient_tables, dict) and bool(patient_tables)
+             and all(isinstance(k, str) and isinstance(v, str) for k, v in patient_tables.items()),
+             "patient_tables", "must map study table names to curated table names")
+
+    event_tables: dict[str, EventTable] = {}
+    seen: set[str] = set()
+    _require(isinstance(config["event_tables"], dict) and bool(config["event_tables"]),
+             "event_tables", "must be a non-empty mapping")
+    for table, table_entry in config["event_tables"].items():
+        where = f"event_tables.{table}"
+        _require(table not in patient_tables and table not in {"spo2", "sao2"}, where,
+                 "name clashes with another study table")
+        table_entry = _check_keys(table_entry, where, {"source", "variables"}, {"fluid"})
+        source: object = table_entry["source"]
+        _require(isinstance(source, str) and bool(source), where, "source must be a table name")
+        fluid: object = table_entry.get("fluid")
+        _require(fluid is None or (source == "labevents" and isinstance(fluid, str)), where,
+                 "fluid is only allowed (as a string) for labevents")
+        _require(isinstance(table_entry["variables"], dict) and bool(table_entry["variables"]),
+                 f"{where}.variables", "must be a non-empty mapping")
+
+        variables: list[EventVariable] = []
+        for name, entry in table_entry["variables"].items():
+            vwhere = f"{where}.variables.{name}"
+            _require(isinstance(name, str) and re.fullmatch(r"[a-z][a-z0-9_]*", name) is not None,
+                     vwhere, "variable names must be snake_case")
+            _require(name not in seen, vwhere, "duplicate variable name")
+            seen.add(name)
+            entry = _check_keys(entry, vwhere, {"labels", "window", "evidence", "confidence"}, {"categories"})
+            evidence: list[str] = _string_list(entry["evidence"], f"{vwhere}.evidence")
+            unknown_evidence: list[str] = sorted(set(evidence) - known_evidence)
+            _require(not unknown_evidence, f"{vwhere}.evidence",
+                     f"keys not found in {PAPERS_FP.name}: {unknown_evidence}")
+            _require(entry["confidence"] in CONFIDENCE_LEVELS, f"{vwhere}.confidence",
+                     f"must be one of {sorted(CONFIDENCE_LEVELS)}")
+            categories = entry.get("categories")
+            variables.append(EventVariable(
+                name=name,
+                labels=frozenset(_normalized(label) for label in _string_list(entry["labels"], f"{vwhere}.labels")),
+                categories=(None if categories is None else
+                            frozenset(_normalized(c) for c in _string_list(categories, f"{vwhere}.categories"))),
+                window=_parse_window(entry["window"], f"{vwhere}.window", source),
+                evidence=tuple(evidence),
+                confidence=entry["confidence"],
+            ))
+        event_tables[table] = EventTable(source=source, fluid=None if fluid is None else _normalized(fluid),
+                                         variables=tuple(variables))
+
+    return dict(patient_tables), event_tables
+
+
+# Per-patient tables copied whole for cohort patients, and long event tables filtered to
+# the study variables. Defined in config/study_variables.yml; rationale in literature/.
+PATIENT_TABLES, EVENT_TABLES = load_study_variables()
 
 # Every study table written by this script, mapped to the MIMIC table it was filtered from.
 STUDY_SOURCE_TABLES: dict[str, str] = {
     **PATIENT_TABLES,
     "spo2": "chartevents",
     "sao2": "labevents",
-    **{table: source for table, (source, _) in EVENT_TABLES.items()},
+    **{table: event_table.source for table, event_table in EVENT_TABLES.items()},
 }
 
 # Every cohort patient must appear in these tables.
@@ -177,10 +270,11 @@ def load_oxygen_itemids(data_dir: Path) -> OxygenItemIDs:
 def load_event_itemids(data_dir: Path) -> pd.DataFrame:
     """ Resolve every `EVENT_TABLES` variable to item IDs by label.
 
-    Lab variables are restricted to blood specimens, and ICU variables to items recorded
-    in their own source table (`d_items.linksto`). Returns one row per matched item with
-    columns `table`, `variable`, `itemid`, `label`, `category`, `evidence`. Raises if any
-    variable matches nothing, so a wrong label fails before the long extraction starts."""
+    Lab items are restricted to their table's `fluid`, ICU items to their own source table
+    (`d_items.linksto`), and either to the variable's `categories` when given. Returns one
+    row per matched item with columns `table`, `variable`, `itemid`, `label`, `category`,
+    `window`, `evidence`, `confidence`. Raises if any variable matches nothing or an item
+    matches two variables, so a bad config fails before the long extraction starts."""
 
     icu: pd.DataFrame = load_df(files=get_files(data_dir=data_dir, file_type="d_items"),
                                 usecols=["itemid", "label", "linksto", "category"])
@@ -189,29 +283,43 @@ def load_event_itemids(data_dir: Path) -> pd.DataFrame:
 
     records: list[dict[str, str]] = []
     missing: list[str] = []
-    for table, (source, variables) in EVENT_TABLES.items():
-        if source == "labevents":
-            items: pd.DataFrame = labs.loc[_clean_str_series(labs["fluid"]).eq("blood")]
+    for table, event_table in EVENT_TABLES.items():
+        if event_table.source == "labevents":
+            items: pd.DataFrame = labs if event_table.fluid is None else \
+                labs.loc[_clean_str_series(labs["fluid"]).eq(event_table.fluid)]
         else:
-            items = icu.loc[_clean_str_series(icu["linksto"]).eq(source)]
+            items = icu.loc[_clean_str_series(icu["linksto"]).eq(event_table.source)]
         item_labels: pd.Series = _clean_str_series(items["label"], cutdown_whitespace=True)
+        item_categories: pd.Series = _clean_str_series(items["category"], cutdown_whitespace=True)
 
-        for variable in variables:
-            matched: pd.DataFrame = items.loc[item_labels.isin(variable.labels)]
+        for variable in event_table.variables:
+            keep: pd.Series = item_labels.isin(variable.labels)
+            if variable.categories is not None:
+                keep &= item_categories.isin(variable.categories)
+            matched: pd.DataFrame = items.loc[keep]
             if matched.empty:
-                missing.append(f"{table}.{variable.name} {sorted(variable.labels)}")
+                missing.append(f"{table}.{variable.name}: labels {sorted(variable.labels)}"
+                               + ("" if variable.categories is None else f", categories {sorted(variable.categories)}"))
             records.extend({"table": table,
                             "variable": variable.name,
                             "itemid": str(row.itemid).strip(),
                             "label": row.label,
                             "category": row.category,
-                            "evidence": variable.evidence}
+                            "window": ", ".join(f"{key}={value}" for key, value in variable.window),
+                            "evidence": ", ".join(variable.evidence),
+                            "confidence": variable.confidence}
                            for row in matched.itertuples(index=False))
 
     if missing:
-        raise ValueError("No item IDs found for these variables; check their labels against "
-                         "d_items / d_labitems:\n  " + "\n  ".join(missing))
-    return pd.DataFrame(records)
+        raise ValueError(f"No item IDs found for these variables in {STUDY_VARIABLES_FP.name}; "
+                         "check their labels against d_items / d_labitems:\n  " + "\n  ".join(missing))
+    resolved = pd.DataFrame(records)
+    clashes: pd.DataFrame = resolved.loc[resolved.duplicated(subset=["table", "itemid"], keep=False)]
+    if not clashes.empty:
+        raise ValueError(f"Items matched more than one variable in {STUDY_VARIABLES_FP.name}; "
+                         "narrow them with `categories`:\n"
+                         + clashes[["table", "variable", "itemid", "label", "category"]].to_string(index=False))
+    return resolved
 
 
 def _relevant_rows(data_dir: Path, table: str, batch: int, itemids: frozenset[str],
@@ -383,7 +491,7 @@ def extract_batch_study_data(data_dir: Path,
 
     # --- Remaining event tables ---
     for table in ("vasopressors", "ventilation"):
-        source: str = EVENT_TABLES[table][0]
+        source: str = EVENT_TABLES[table].source
         rows: pd.DataFrame = _relevant_rows(data_dir, source, batch,
                                             frozenset(event_itemids[table]), pids=pids)
         study[table] = _select_variables(rows, event_itemids[table])
@@ -435,6 +543,9 @@ def p04_extract_study_cohort() -> None:
     cohort: pd.DataFrame = load_df(files=cohort_files, usecols=[pid, "batch_num"])
     cohort["batch_num"] = cohort["batch_num"].astype("Int64")
     write_df(df=cohort, write_fp=str(cohort_fp))
+    if cohort.empty:
+        raise ValueError(f"No patients have an arterial SaO2 with an SpO2 within the {TIMEDIFF_MINS} "
+                         "minutes before it; check the item IDs printed above and the curated data")
 
     # --- 2. Isolate Relevant Data (one file per study table) and Create Metrics ---
     blood_gas_dir: Path = data_dir / "blood_gas_study"

@@ -150,19 +150,22 @@ read, not necessarily absent from the paper.
 ### Smaller studies of individual factors (collected from one search; read before citing)
 These came up together in a single search. They are mostly small, single-centre studies,
 and their findings conflict:
-- Two-centre observational study: temperature, oximeter model and skin colour predicted
+Keys used in `config/study_variables.yml`: `[TwoCentre]`, `[SepsisED]`, `[CovidICU]`,
+`[PerfusionIndex]`, `[Reviews]`, `[ECMO]`.
+
+- `[TwoCentre]` Two-centre observational study: temperature, oximeter model and skin colour predicted
   bias. https://ourarchive.otago.ac.nz/esploro/outputs/journalArticle/A-two-centre-observational-study-of/9926515256801891
-- Sepsis/septic shock in the ED: acidosis, hyperlactatemia, anemia and vasoactive drugs did
+- `[SepsisED]` Sepsis/septic shock in the ED: acidosis, hyperlactatemia, anemia and vasoactive drugs did
   not change accuracy (bias) but worsened precision (spread).
   https://www.ncbi.nlm.nih.gov/pmc/articles/PMC2876142/
-- COVID-19 ICU: the PaO2/FiO2 ratio and mechanical ventilation were associated with the
+- `[CovidICU]` COVID-19 ICU: the PaO2/FiO2 ratio and mechanical ventilation were associated with the
   size of the SpO2 − SaO2 gap. https://link.springer.com/article/10.1007/s10877-022-00959-2
-- ICU perfusion index: a higher perfusion index only marginally improved agreement.
+- `[PerfusionIndex]` ICU perfusion index: a higher perfusion index only marginally improved agreement.
   https://link.springer.com/article/10.1007/s10877-019-00371-3
-- Narrative review of factors: dyshemoglobins, anemia, bilirubin, and bias that grows at low
+- `[Reviews]` Narrative review of factors: dyshemoglobins, anemia, bilirubin, and bias that grows at low
   SaO2. https://pmc.ncbi.nlm.nih.gov/articles/PMC4504215/ ·
   https://ccforum.biomedcentral.com/articles/10.1186/s13054-015-0984-8
-- ECMO cohorts: higher vasopressor doses widened the SpO2–SaO2 gap.
+- `[ECMO]` ECMO cohorts: higher vasopressor doses widened the SpO2–SaO2 gap.
   https://pmc.ncbi.nlm.nih.gov/articles/PMC10959762/
 
 **Implication for this project:** "Accuracy (mean bias) vs precision (variance)" is a
@@ -222,6 +225,39 @@ random-effect variance for precision.
 - **Verified:** FDA press release and summaries.
 
 ---
+
+## Covariate timing details (checked 2026-11-21)
+
+Collected for [clinical_variables.md](clinical_variables.md#timing-relative-to-the-paired-measurement).
+
+- **Wong2021** (full methods read):
+  - Baseline: SOFA, respiratory SOFA and cardiovascular SOFA "at the time of ABG measurement".
+  - Baseline labs: "the last serum lactate and serum creatinine levels in a 7-day window
+    before the ABG measurement".
+  - Outcomes: SOFA and CVSOFA "measured 24 hours after the baseline ABG measurement"; lab
+    outcomes from "the first value in a 7-day window starting 24 hours after the ABG".
+  - Missing covariates: "flagged with a separate binary variable".
+  - Timing for vitals, vasopressors, ventilation and FiO2: not stated in the main text
+    (eAppendix 1 not read).
+- **Sato2025** (full methods read):
+  - "MBP, RR, and HR measurements were needed within 10 minutes of the SaO₂ reading, and
+    body temperature should be recorded within 3 hours of the SaO₂ measurement". No direction stated.
+  - Invasive ventilation, vasopressor use and BMI are yes/no or single values with no timing stated.
+  - How several values in a window were handled: not stated.
+  - "Any records with missing data were excluded."
+- **Matos2024 (BOLD)** (search summaries of the Nature paper, PhysioNet page and medRxiv
+  preprint; full text not read):
+  - Each covariate is the latest value before the ABG, with a time-delta column.
+  - Volatile labs such as lactate: at most 4 h before the SaO2.
+  - Labs drawn daily (e.g. a basic metabolic panel): 24 h.
+  - The authors chose 5 minutes for the SpO2 window because error rose sharply for some
+    demographic groups at 60 minutes or more.
+  - Confirm against the paper's Table 1 before citing.
+- **Mettler2024** (abstract and search summaries):
+  - Covariates: age, gender, race, BMI, heart rate, respiratory rate, systolic BP, temperature,
+    PaCO2, arterial pH, hemoglobin, MCV, WBC, platelets, Na, K, creatinine, glucose.
+  - Covariates were chosen partly for missing less than 30% of the time.
+  - Timing window: not found.
 
 ## To find next
 - Full texts of Wong2021, Mettler2024 and Sato2025: exact feature lists and cleaning rules.
