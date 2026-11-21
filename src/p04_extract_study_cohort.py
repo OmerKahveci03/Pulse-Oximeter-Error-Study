@@ -1,6 +1,6 @@
 """
-The study requires patients with at least one pulse oximeter reading with an arterial blood gas
-lab within the previous TIMEDIFF_MINS minutes.
+The study requires patients with at least one arterial blood gas that has a pulse oximeter
+reading within the TIMEDIFF_MINS minutes before it (SpO2 before the ABG, as in Wong2021 and BOLD).
 
 This script extracts the study cohort and provides summary statistics of the available data.
 No cleaning happens here: data quality is summarized first, and issues are fixed later.
@@ -241,8 +241,9 @@ def _relevant_rows(data_dir: Path, table: str, batch: int, itemids: frozenset[st
 def find_batch_cohort(data_dir: Path, cache_dir: Path, batch: int,
                       itemids: OxygenItemIDs) -> Path:
     """ Create a cohort file at the cache directory and return the Path. Cohort
-    file is one row per patient with a pulse oximeter reading and an arterial blood
-    gas lab at most five minutes ago. Columns are `pid`, `'batch_num'`."""
+    file is one row per patient with at least one arterial blood gas that has a pulse
+    oximeter reading within the TIMEDIFF_MINS minutes before it. Columns are `pid`,
+    `'batch_num'`."""
 
     # --- Load SpO2 ---
     spo2_files: list[str] = get_files(data_dir=data_dir, file_type="chartevents", batch=batch)
@@ -303,13 +304,17 @@ def find_batch_cohort(data_dir: Path, cache_dir: Path, batch: int,
         ]
 
         if not spo2.empty and not sao2.empty:
+            # Anchor on each ABG and take the closest SpO2 at or before it, within the
+            # window, as in [Wong2021] and BOLD [Matos2024] (literature/papers.md). Taking
+            # SpO2 before the draw keeps it from reflecting treatment changed in response
+            # to the ABG result, and gives at most one SpO2 per ABG.
             paired_measurements = pd.merge_asof(
-                spo2.sort_values("spo2_time"), sao2.sort_values("lab_time"),
-                by=pid, left_on="spo2_time", right_on="lab_time",
+                sao2.sort_values("lab_time"), spo2.sort_values("spo2_time"),
+                by=pid, left_on="lab_time", right_on="spo2_time",
                 direction="backward", tolerance=pd.Timedelta(minutes=TIMEDIFF_MINS),
             )
             cohort = paired_measurements.loc[
-                paired_measurements["lab_time"].notna(), 
+                paired_measurements["spo2_time"].notna(),
                 [pid]
             ].drop_duplicates()
             cohort["batch_num"] = batch

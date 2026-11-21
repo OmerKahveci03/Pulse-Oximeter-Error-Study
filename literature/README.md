@@ -24,8 +24,18 @@ how they justify the variables we extract and the models we try.
   Other papers use narrower SpO2 ranges (see the comparison table in `papers.md`); a
   sensitivity analysis with the `[Sjoding2020]` definition is easy to justify.
 - **Pairing window:** 5 minutes is the most common choice in MIMIC-based work
-  (`[Wong2021]`, `[Matos2024]`); 10 minutes in `[Sjoding2020]` and `[Fawzy2022]`.
-  30 minutes is wider than anything found so far, so treat it as a sensitivity analysis.
-- **Pairing direction:** `[Wong2021]` takes the SpO2 reading *before* the ABG. p04
-  currently pairs each SpO2 reading with an ABG *before* it. Decide which direction to
-  use and cite it.
+  (`[Wong2021]`, `[Matos2024]`); 10 minutes in `[Sjoding2020]`, `[Valbuena2022]`,
+  `[Fawzy2022]` and `[Sato2025]`. No paper found uses 30 minutes as its window
+  (`[Wong2021]` used it only as a first pass before narrowing to 5), so treat 30 minutes
+  as a sensitivity analysis at most.
+- **Pairing direction (decided 2026-11-21): SpO2 before the ABG, anchored on the ABG.**
+  Each arterial SaO2 is paired with the closest SpO2 at or before it, within the window,
+  as in `[Wong2021]` and `[Matos2024]`. These are the only papers found that state a
+  direction, and none pairs the ABG before the SpO2. Rationale: an SpO2 reading taken after
+  the draw can reflect treatment changed in response to the ABG result, and anchoring on
+  the ABG gives at most one SpO2 per ABG. p04 used to pair the other way round; this was
+  fixed in `find_batch_cohort`. A symmetric ±10-minute window is the natural sensitivity
+  analysis (the "within 10 minutes of each other" papers above).
+- **Open: one pair per encounter or all pairs?** `[Wong2021]`, `[Matos2024]` and
+  `[Mettler2024]` keep only the first pair per encounter or patient. `[Sjoding2020]` and
+  `[Valbuena2022]` keep all pairs. Keeping all pairs suits the mixed-effects models in Aim 1.

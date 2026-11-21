@@ -6,16 +6,32 @@ numbers in the report.
 
 ## Definitions and pairing windows at a glance
 
-| Key | Data | Pairing window | Hidden / occult hypoxemia definition |
-|---|---|---|---|
-| Sjoding2020 | U. Michigan + multicenter ICU | ≤ 10 min | SaO2 < 88% with SpO2 92–96% |
-| Wong2021 | eICU, MIMIC-III, MIMIC-IV, Emory, Grady | SpO2 ≤ 5 min before the ABG | SpO2 ≥ 88% with SaO2 < 88% (**same as this project**) |
-| Valbuena2022 | Veterans Health Administration, general wards | Simultaneous | SaO2 < 88% with SpO2 ≥ 92% |
-| Fawzy2022 | Johns Hopkins, COVID-19 | ≤ 10 min | Studied overestimation and treatment delay |
-| Gottlieb2022 | MIMIC-IV | — (see paper) | Studied SpO2 − SaO2 discrepancy and oxygen delivery |
-| Matos2024 (BOLD) | eICU, MIMIC-III, MIMIC-IV | ≤ 5 min; saturations 70–100% only | Dataset, no single definition |
-| Mettler2024 | eICU (discovery), MIMIC-IV (validation) | — (see paper) | SaO2 < 90% with SpO2 92–98% |
-| Sato2025 | eICU (development), MIMIC-IV (validation) | — (see paper) | Predicted SpO2 overestimating SaO2 by ≥ 3% |
+| Key | Data | Hidden / occult hypoxemia definition |
+|---|---|---|
+| Sjoding2020 | U. Michigan + multicenter ICU | SaO2 < 88% with SpO2 92–96% |
+| Wong2021 | eICU, MIMIC-III, MIMIC-IV, Emory, Grady | SpO2 ≥ 88% with SaO2 < 88% (**same as this project**) |
+| Valbuena2022 | Veterans Health Administration, general wards | SaO2 < 88% with SpO2 ≥ 92% |
+| Fawzy2022 | Johns Hopkins, COVID-19 | Studied overestimation and treatment delay |
+| Gottlieb2022 | MIMIC-IV | Studied SpO2 − SaO2 discrepancy and oxygen delivery |
+| Matos2024 (BOLD) | eICU, MIMIC-III, MIMIC-IV; saturations 70–100% only | Dataset, no single definition |
+| Mettler2024 | eICU (discovery), MIMIC-IV (validation) | SaO2 70–89% with SpO2 92–98% (controls: SaO2 ≥ 90%) |
+| Sato2025 | eICU (development), MIMIC-IV (validation) | Predicted SpO2 overestimating SaO2 by ≥ 3% |
+
+## How pairs were matched (checked 2026-11-21)
+
+Most full texts sit behind bot checks, so "not found" means not visible in what could be
+read, not necessarily absent from the paper.
+
+| Key | Window | Direction | Anchor / which pairs kept | Source of this detail |
+|---|---|---|---|---|
+| Wong2021 | 5 min | **SpO2 before the ABG**: "Each ABG-measured Sao2 was matched with the closest Spo2 value recorded within the previous 5 minutes" | ABG; first ABG per hospital encounter only | Full methods (jamanetwork.com) |
+| Matos2024 (BOLD) | 5 min, written [−5, 0]; extended version [−90, 0] | **SpO2 before the ABG** | First pair per hospitalization | Search summary of the Nature paper and PhysioNet page |
+| Sjoding2020 | 10 min | "within 10 minutes of each other"; details are in the supplementary appendix (not read) | ABGs with co-oximetry only | Letter text |
+| Valbuena2022 | 10 min; checked again at 5 and 2 min | "within 10 minutes of each other" | Not found | Abstract and summaries |
+| Fawzy2022 | 10 min | "concurrent (within 10 minutes)" | Not found | Abstract |
+| Sato2025 | 10 min | "within 10 minutes of each other", no direction | Not stated | Full methods (journals.plos.org) |
+| Mettler2024 | Not found | Not found | Earliest pair per patient | Abstract |
+| Gottlieb2022 | Not found | Not found | Not found | Abstract |
 
 ---
 
