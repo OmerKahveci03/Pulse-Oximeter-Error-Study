@@ -32,6 +32,7 @@ summary/cleaning_changes.csv       copy of the changes file
 from __future__ import annotations
 
 import argparse
+import functools
 import hashlib
 import json
 from pathlib import Path
@@ -42,6 +43,7 @@ import pandas as pd
 
 from consts import pid
 from data_utilities.FileHandling.io import load_df, write_df
+from p03_analyze_data import load_analysis_types
 from p04_extract_study_cohort import STUDY_SOURCE_TABLES, _delete, summarize_study_data
 from project_config import load_paths
 
@@ -376,11 +378,47 @@ CLEANERS: dict[str, Callable[[pd.DataFrame], tuple[pd.DataFrame, list[Change]]]]
 
 
 # ==== PIPELINE ====
+@functools.cache
+def _column_types(source_table: str) -> dict[str, str]:
+    return load_analysis_types().get(source_table, {})
+
+
+def coerce_types(table: str, df: pd.DataFrame) -> tuple[pd.DataFrame, list[Change]]:
+    """ Convert columns stored as text to the type config/mimic_iv_3_1_types.yml gives them
+    (numerical -> number, date -> datetime). Text that cannot be parsed becomes missing
+    and is recorded with examples; blank text is already missing and is not counted. """
+    changes: list[Change] = []
+    df = df.copy()
+    for column, kind in _column_types(STUDY_SOURCE_TABLES[table]).items():
+        if column not in df.columns or kind not in ("numerical", "date"):
+            continue
+        values: pd.Series = df[column]
+        if (kind == "numerical" and pd.api.types.is_numeric_dtype(values)) or \
+                (kind == "date" and pd.api.types.is_datetime64_any_dtype(values)):
+            continue
+        text: pd.Series = values.astype("string").str.strip()
+        present: pd.Series = text.notna() & text.ne("")
+        converted: pd.Series = (pd.to_numeric(text, errors="coerce") if kind == "numerical"
+                                else pd.to_datetime(text, errors="coerce"))
+        df[column] = converted
+        changes.append(_change(table, "converted", int(present.sum()),
+                               f"stored as text, converted to {'numbers' if kind == 'numerical' else 'datetimes'}",
+                               column))
+        unparseable: pd.Series = present & converted.isna()
+        examples: str = ", ".join(repr(v) for v in text[unparseable].value_counts().head(5).index)
+        changes.append(_change(table, "set_missing", int(unparseable.sum()),
+                               f"text could not be parsed as {'a number' if kind == 'numerical' else 'a datetime'}",
+                               column, detail=f"most common: {examples}" if examples else ""))
+    return df, changes
+
+
 def clean_table(table: str, raw: pd.DataFrame) -> tuple[pd.DataFrame, list[Change]]:
-    """ Run one table's cleaner and check that its dropped-row counts account exactly for
-    the rows that disappeared. Returns the cleaned table and its change records, ending
-    with a rows-before/after record. """
-    cleaned, changes = CLEANERS[table](raw)
+    """ Convert column types, run one table's cleaner, and check that its dropped-row
+    counts account exactly for the rows that disappeared. Returns the cleaned table and
+    its change records, ending with a rows-before/after record. """
+    typed, type_changes = coerce_types(table, raw)
+    cleaned, changes = CLEANERS[table](typed)
+    changes = [*type_changes, *changes]
     dropped: int = sum(int(c["rows"]) for c in changes if c["action"] == "dropped_rows")
     if len(raw) - dropped != len(cleaned):
         raise RuntimeError(f"clean_{table}: {len(raw):,} rows - {dropped:,} recorded drops != "
@@ -438,8 +476,8 @@ def p05_clean_data(overwrite: bool = False) -> None:
             write_df(df=cleaned, write_fp=str(cleaned_dir / f"{table}.parquet"))
             all_changes += changes
         changes_df = pd.DataFrame(all_changes)
-        print("Cleaning changes:\n" + changes_df.loc[changes_df["rows"] > 0, ["table", "variable", "action", "rows",
-                                                                               "rule"]].to_string(index=False),
+        print("Cleaning changes:\n" + changes_df.loc[changes_df["rows"] > 0, ["table", "variable", "column", "action",
+                                                                               "rows", "rule"]].to_string(index=False),
               flush=True)
         # Written last: their presence marks the cleaning as complete
         write_df(df=changes_df, write_fp=str(changes_fp))
