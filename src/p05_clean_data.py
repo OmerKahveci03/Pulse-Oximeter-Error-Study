@@ -274,16 +274,33 @@ def clean_vitals(df: pd.DataFrame) -> tuple[pd.DataFrame, list[Change]]:
 
 
 def clean_labs(df: pd.DataFrame) -> tuple[pd.DataFrame, list[Change]]:
-    """ Drop albumin in a mismatched unit, impossible values, and duplicates.
+    """ Harmonize albumin to g/dL, drop impossible values, and drop duplicates.
 
+    Albumin labeled mg/dL is converted (/1000) when that lands in the plausible g/dL range;
+    a value already in that range is a g/dL result with a wrong label and is relabeled.
     Note: an empty `flag` means NOT abnormal (MIMIC only writes "abnormal"); it is not
     missing data and is left as is."""
     table = "labs"
+    df = df.copy()
     changes: list[Change] = []
-    albumin_wrong_unit: pd.Series = df["variable"].eq("albumin") & _uom(df).ne("g/dL")
-    df, change = _drop(df, albumin_wrong_unit, table, "albumin not in g/dL (scale unverifiable)", "valueuom",
-                       "albumin", f"units: {sorted(_uom(df)[albumin_wrong_unit].unique())}")
-    changes.append(change)
+    albumin: pd.Series = df["variable"].eq("albumin")
+    low, high = LAB_RANGES["albumin"]
+    milligrams: pd.Series = albumin & _uom(df).eq("mg/dL")
+    convert: pd.Series = milligrams & (df["valuenum"] / 1000).between(low, high)
+    relabel: pd.Series = milligrams & ~convert & df["valuenum"].between(low, high)
+    df.loc[convert, "valuenum"] = df.loc[convert, "valuenum"] / 1000
+    df.loc[convert, "value"] = df.loc[convert, "valuenum"].round(1).astype(str)
+    df.loc[milligrams, "valueuom"] = "g/dL"
+    changes += [
+        _change(table, "converted", int(convert.sum()), "albumin converted from mg/dL to g/dL", "valuenum",
+                "albumin", "/ 1000"),
+        _change(table, "relabeled", int(relabel.sum()),
+                f"albumin labeled mg/dL but value already in the g/dL range [{low:g}, {high:g}]; unit corrected",
+                "valueuom", "albumin"),
+    ]
+    other_unit: pd.Series = albumin & ~_uom(df).isin(["g/dL"])
+    if other_unit.any():
+        raise ValueError(f"albumin in unexpected units {sorted(_uom(df)[other_unit].unique())}; add a conversion")
     df, range_changes = _drop_missing_and_outside(df, table, LAB_RANGES)
     changes += range_changes
     df, change = _drop_duplicates(df, table, [pid, "specimen_id", "itemid"])
