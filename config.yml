@@ -1,10 +1,25 @@
 paths:
-  base_dir: "/blue/${HPG_GROUP_NAME}/${USER}/MIMIC" # Resolved from .env
+  # Single source of truth for every pipeline directory. Entries resolve in order:
+  # ${HPG_GROUP_NAME}/${USER} come from .env, ${<key>} refers to a path defined above,
+  # and a path that is still relative is placed under base_dir.
+  base_dir: "/blue/${HPG_GROUP_NAME}/${USER}/MIMIC"                # Resolved from .env
   # --- Built Off of Base Dir ---
-  status_dir: "project_status"                      # Makes reproducability easier.
-  env_dir: "env"                                    #  Stores the Conda environment
-  raw_dir: "raw_upload"                             # Directory to download data via wget
-  curated_dir: "curated_dataset"                    # Batched data directory with parquet files
-  # -- Built Off Of Curated Dir --
-  lookup_dir: "lookup_tables"                       # Any mapping/lookup table needed
-  summary_dir: "summaries"                          # EHR summaries for data quality analysis
+  status_dir: "project_status"                                      # Makes reproducability easier.
+  env_dir: "env"                                                    # Stores the Conda environment
+  raw_dir: "raw_upload"                                             # Directory to download data via wget
+  curated_dir: "curated_dataset"                                    # Batched data directory with parquet files
+  # --- Built Off Of Curated Dir ---
+  lookup_dir: "${curated_dir}/lookup_tables"                        # Any mapping/lookup table needed
+  summary_dir: "${curated_dir}/summaries"                           # EHR summaries for data quality analysis (p03)
+  # --- Blood Gas Study: cohort extraction (p04) ---
+  blood_gas_dir: "${curated_dir}/blood_gas_study"                   # Raw study tables, one file per table
+  blood_gas_metrics_dir: "${blood_gas_dir}/metrics"                 # Study metrics, variable item IDs and coverage
+  blood_gas_summary_dir: "${blood_gas_dir}/summary"                 # Summaries of the raw study tables
+  cohort_cache_dir: "${lookup_dir}/_cache/blood_gas_cohort"         # Per-batch cohort files and run settings
+  # --- Blood Gas Study: cleaning (p05) ---
+  cleaned_dir: "${blood_gas_dir}/cleaned"                           # Cleaned study tables
+  cleaned_metrics_dir: "${cleaned_dir}/metrics"                     # cleaning_changes.csv and run settings
+  cleaned_summary_dir: "${cleaned_dir}/summary"                     # Summaries of the cleaned tables
+  # --- Blood Gas Study: analysis table (p06) ---
+  variables_dir: "${cleaned_dir}/variables"                         # all_variables.parquet and its column dictionary
+  variables_summary_dir: "${variables_dir}/summary"                 # Summary of the analysis table

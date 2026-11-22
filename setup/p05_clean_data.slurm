@@ -26,6 +26,7 @@ mapfile -t paths < <(pipeline_paths "$repo_dir/config.yml")
 status_dir="${paths[0]}"
 env_dir="${paths[1]}"
 curated_dir="${paths[3]}"
+cleaned_dir="$(python3 "$repo_dir/src/project_config.py" "$repo_dir/config.yml" cleaned_dir)"
 pipeline_begin p05 || exit 0
 
 # Run the environment's Python directly so progress reaches the Slurm log.
@@ -42,4 +43,4 @@ fi
 echo "[SLURM] Finished at: $(date)"
 
 # Mark success only after the cleaned tables and their summaries have been written.
-pipeline_success p05 "$curated_dir/blood_gas_study/cleaned"
+pipeline_success p05 "$cleaned_dir"

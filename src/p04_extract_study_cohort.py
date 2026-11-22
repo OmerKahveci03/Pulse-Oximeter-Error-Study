@@ -9,15 +9,17 @@ Steps
 -----
 1. Create a cohort file with one row per patient
 
+All directories (blood_gas_dir, blood_gas_metrics_dir, ...) are defined in config.yml.
+
 2. Write one file per study table to blood_gas_dir, filtered to cohort patients:
    - per-patient tables (PATIENT_TABLES): patients, encounters, icustays, diagnoses
    - spo2 and sao2 (arterial specimens only)
    - long event tables filtered to the study variables (EVENT_TABLES): vitals, labs,
      vasopressors, ventilation. Variable choices are justified in literature/.
-   Metrics go to blood_gas_dir/metrics: study_metrics.csv, variable_itemids.csv,
+   Metrics go to blood_gas_metrics_dir: study_metrics.csv, variable_itemids.csv,
    variable_coverage.csv
 
-3. Summarize and visualize every row of each study table in blood_gas_dir/summary
+3. Summarize and visualize every row of each study table in blood_gas_summary_dir
 """
 
 from __future__ import annotations
@@ -534,19 +536,20 @@ def p04_extract_study_cohort(overwrite: bool = False) -> None:
     config/study_variables.yml raise instead of being reused. `overwrite=True` deletes
     every previous p04 output and rebuilds all three steps."""
 
-    all_paths: dict[str, Path] = load_paths()
-    lookup_dir: Path = all_paths["lookup_dir"]
+    all_paths: dict[str, Path] = load_paths()  # every directory comes from config.yml
     data_dir: Path = all_paths["curated_dir"]
-
-    cohort_fp: Path = lookup_dir / "blood_gas_cohort.parquet"
-    cache_dir: Path = lookup_dir / "_cache" / "blood_gas_cohort"
+    cohort_fp: Path = all_paths["lookup_dir"] / "blood_gas_cohort.parquet"
+    cache_dir: Path = all_paths["cohort_cache_dir"]
     settings_fp: Path = cache_dir / "run_settings.json"
-    blood_gas_dir: Path = data_dir / "blood_gas_study"
-    metrics_dir: Path = blood_gas_dir / "metrics"
-    summary_dir: Path = blood_gas_dir / "summary"
+    blood_gas_dir: Path = all_paths["blood_gas_dir"]
+    metrics_dir: Path = all_paths["blood_gas_metrics_dir"]
+    summary_dir: Path = all_paths["blood_gas_summary_dir"]
 
     # --- 0. Previous Outputs ---
-    previous: list[Path] = [path for path in (cohort_fp, cache_dir, blood_gas_dir) if path.exists()]
+    # Only p04's own outputs: blood_gas_dir also holds later steps' folders (see config.yml)
+    study_outputs: list[Path] = [*(blood_gas_dir / f"{table}.parquet" for table in STUDY_SOURCE_TABLES),
+                                 metrics_dir, summary_dir]
+    previous: list[Path] = [path for path in (cohort_fp, cache_dir, *study_outputs) if path.exists()]
     if overwrite:
         for path in previous:
             _delete(path)
@@ -575,8 +578,9 @@ def p04_extract_study_cohort(overwrite: bool = False) -> None:
         cohort: pd.DataFrame = load_df(files=str(cohort_fp), usecols=[pid, "batch_num"])
     else:
         # Everything downstream was built from the old cohort
-        if blood_gas_dir.exists():
-            _delete(blood_gas_dir)
+        for path in study_outputs:
+            if path.exists():
+                _delete(path)
         cohort = build_cohort(data_dir, cache_dir, cohort_fp, oxygen_itemids())
 
     # --- 2. Isolate Relevant Data (one file per study table) and Create Metrics ---
@@ -759,11 +763,6 @@ def summarize_study_data(data_dir: Path, blood_gas_dir: Path, output_dir: Path) 
             figure.savefig(visuals_dir / f"{re.sub(r'[^A-Za-z0-9_.-]', '_', name)}.png", dpi=150)
             plt.close(figure)
 
-        # Excel cannot store timezone-aware datetimes
-        for sheet in summary.values():
-            for column in sheet.columns:
-                if isinstance(sheet[column].dtype, pd.DatetimeTZDtype):
-                    sheet[column] = sheet[column].dt.tz_localize(None)
         # Written last: its presence marks this table's summary as complete
         write_dataset_summary(summary, str(workbook_fp))
 

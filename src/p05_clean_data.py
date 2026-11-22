@@ -1,11 +1,12 @@
 """
 Clean the blood gas study tables written by p04 and summarize the cleaned data.
 
-Every study table in blood_gas_study/ goes through its own `clean_<table>` function and is
-written to blood_gas_study/cleaned/<table>.parquet. Each function returns the cleaned
+Every study table in blood_gas_dir goes through its own `clean_<table>` function and is
+written to cleaned_dir/<table>.parquet. Each function returns the cleaned
 DataFrame plus a list of change records; together they form cleaning_changes.csv, which
 states every change as a rule and a row count (e.g. "835,914 rows converted from °F to
-°C"). The same summaries as p04 are then written to blood_gas_study/cleaned/summary.
+°C"). The same summaries as p04 are then written to cleaned_summary_dir. All directories
+are defined in config.yml.
 
 Cleaning principles
 -------------------
@@ -20,13 +21,13 @@ Cleaning principles
   conversion is a change record.
 - Nothing is imputed.
 
-Outputs (blood_gas_study/cleaned/)
+Outputs
 -------
-<table>.parquet                    cleaned study tables
-metrics/cleaning_changes.csv       every change, with a per-table rows-before/after line
-metrics/run_settings.json          fingerprint of p05's code and p04's tables
-summary/<table>/...                summaries of the cleaned tables (as p04)
-summary/cleaning_changes.csv       copy of the changes file
+cleaned_dir/<table>.parquet                    cleaned study tables
+cleaned_metrics_dir/cleaning_changes.csv       every change, with a per-table rows-before/after line
+cleaned_metrics_dir/run_settings.json          fingerprint of p05's code and p04's tables
+cleaned_summary_dir/<table>/...                summaries of the cleaned tables (as p04)
+cleaned_summary_dir/cleaning_changes.csv       copy of the changes file
 """
 
 from __future__ import annotations
@@ -458,21 +459,29 @@ def p05_clean_data(overwrite: bool = False) -> None:
     (skipped per table when its summary exists). `overwrite=True` deletes all previous
     p05 outputs first. """
 
-    all_paths: dict[str, Path] = load_paths()
+    all_paths: dict[str, Path] = load_paths()  # every directory comes from config.yml
     data_dir: Path = all_paths["curated_dir"]
-    blood_gas_dir: Path = data_dir / "blood_gas_study"
-    cleaned_dir: Path = blood_gas_dir / "cleaned"
-    metrics_dir: Path = cleaned_dir / "metrics"
-    summary_dir: Path = cleaned_dir / "summary"
+    blood_gas_dir: Path = all_paths["blood_gas_dir"]
+    cleaned_dir: Path = all_paths["cleaned_dir"]
+    metrics_dir: Path = all_paths["cleaned_metrics_dir"]
+    summary_dir: Path = all_paths["cleaned_summary_dir"]
     changes_fp: Path = metrics_dir / "cleaning_changes.csv"
     settings_fp: Path = metrics_dir / "run_settings.json"
+    # Only p05's own outputs: cleaned_dir also holds later steps' folders (see config.yml)
+    own_outputs: list[Path] = [*(cleaned_dir / f"{table}.parquet" for table in STUDY_SOURCE_TABLES),
+                               metrics_dir, summary_dir]
+
+    def delete_own_outputs() -> None:
+        for path in own_outputs:
+            if path.exists():
+                _delete(path)
 
     missing_raw: list[str] = [table for table in STUDY_SOURCE_TABLES
                               if not (blood_gas_dir / f"{table}.parquet").exists()]
     if missing_raw:
         raise FileNotFoundError(f"p04 study tables missing from {blood_gas_dir}: {missing_raw}; run p04 first")
-    if overwrite and cleaned_dir.exists():
-        _delete(cleaned_dir)
+    if overwrite:
+        delete_own_outputs()
 
     # --- 1. Clean ---
     fingerprint: dict[str, object] = _fingerprint(blood_gas_dir)
@@ -481,9 +490,10 @@ def p05_clean_data(overwrite: bool = False) -> None:
     if saved == fingerprint and all(path.exists() for path in outputs):
         print(f"Cleaning skipped, cleaned tables are current in {cleaned_dir}", flush=True)
     else:
-        if cleaned_dir.exists():
+        if any(path.exists() for path in own_outputs):
             print("Cleaning re-run: p05's code or p04's tables changed since the last run", flush=True)
-            _delete(cleaned_dir)
+            delete_own_outputs()
+        cleaned_dir.mkdir(parents=True, exist_ok=True)
         metrics_dir.mkdir(parents=True, exist_ok=True)
         all_changes: list[Change] = []
         for table in STUDY_SOURCE_TABLES:
