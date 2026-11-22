@@ -17,6 +17,21 @@ numbers in the report.
 | Mettler2024 | eICU (discovery), MIMIC-IV (validation) | SaO2 70–89% with SpO2 92–98% (controls: SaO2 ≥ 90%) |
 | Sato2025 | eICU (development), MIMIC-IV (validation) | Predicted SpO2 overestimating SaO2 by ≥ 3% |
 
+## Saturation ranges applied (checked 2026-11-22)
+
+Read from each paper's Methods. BOLD (Nature, login wall) and Mettler2024 (medRxiv, 403)
+could not be read in full.
+
+| Key | Range applied | Reason given | Section |
+|---|---|---|---|
+| Gottlieb2022 (MIMIC-IV, ICU) | Blood-gas saturation removed if < 70% or > 100%; no SpO2 range | "To avoid aberrant values as well as likely venous blood gas values, which are not directly distinguished from arterial blood gas values under some laboratory codes" | Methods, Hemoglobin Oxygen Saturation |
+| Valbuena2022 (VA, general wards) | SaO2 and SpO2 < 70% removed; SaO2 "temperature corrected or calculated" removed | "to reduce the possibility of mislabeling a venous blood gas as an arterial blood gas or data entry error"; such values "seemed unlikely to be accurate in patients who were not critically ill" | Methods, Primary outcome |
+| Matos2024 (BOLD) | SpO2 and SaO2 70–100% | Not read (summary only) | — |
+| Sato2025 (eICU, MIMIC-IV) | SpO2 80–100%, SaO2 50–100%, and \|SpO2 − SaO2\| ≤ 20 points; 4,789 "outliers" excluded, undefined | None given | Methods, Study samples |
+| Sjoding2020 | No range; ABGs restricted to co-oximetry (those reporting carboxy- and methemoglobin) | Ensures SaO2 was measured, not calculated | Letter text |
+| Fawzy2022 | No range filter; SpO2 88–96% only as a sensitivity analysis | — | Results |
+| Device validation (ISO 80601-2-61:2011, adopted by FDA 2013 guidance) | Accuracy (ARMS ≤ 4% ISO, ≤ 3% FDA) is tested over SaO2 70–100% | Range of the accuracy claim | FDA 510(k) guidance; ISO standard not yet saved |
+
 ## How pairs were matched (checked 2026-11-21)
 
 Most full texts sit behind bot checks, so "not found" means not visible in what could be

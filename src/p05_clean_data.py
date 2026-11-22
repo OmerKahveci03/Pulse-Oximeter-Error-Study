@@ -51,7 +51,9 @@ from project_config import load_paths
 Change = dict[str, object]
 
 # --- Plausibility ranges: [low, high], inclusive; values outside are impossible/erroneous ---
-SATURATION_RANGE: tuple[float, float] = (1, 100)  # % (SpO2 and SaO2)
+# Saturations below 70% are dropped as likely venous gases mislabeled arterial or entry errors
+# (Gottlieb2022, Valbuena2022); 70–100% is also the range oximeters are validated over.
+SATURATION_RANGE: tuple[float, float] = (70, 100)  # % (SpO2 and SaO2)
 
 VITAL_RANGES: dict[str, tuple[float, float]] = {
     "heart_rate": (1, 300),                 # bpm
@@ -208,12 +210,12 @@ def _clean_saturation(df: pd.DataFrame, table: str, key: list[str]) -> tuple[pd.
 
 
 def clean_spo2(df: pd.DataFrame) -> tuple[pd.DataFrame, list[Change]]:
-    """ Drop SpO2 rows without a number or outside 1–100%, then duplicate readings. """
+    """ Drop SpO2 rows without a number or outside 70–100%, then duplicate readings. """
     return _clean_saturation(df, "spo2", [pid, "stay_id", "itemid", "charttime", "valuenum"])
 
 
 def clean_sao2(df: pd.DataFrame) -> tuple[pd.DataFrame, list[Change]]:
-    """ Drop SaO2 rows without a number or outside 1–100%, then duplicate results. """
+    """ Drop SaO2 rows without a number or outside 70–100%, then duplicate results. """
     return _clean_saturation(df, "sao2", [pid, "specimen_id", "itemid"])
 
 

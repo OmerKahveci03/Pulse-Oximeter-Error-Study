@@ -7,7 +7,8 @@ Each arterial SaO2 (cleaned sao2 table) is matched to the closest SpO2 at or bef
 at most TIMEDIFF_MINS (30) minutes earlier (SpO2 before the ABG, anchored on the ABG, as
 in Wong2021 and BOLD). Every pair is kept; `spo2_minutes_before_abg` lets analyses
 narrow the window (e.g. to Wong2021's 5 minutes) by filtering, and
-`is_first_pair_in_encounter` gives the one-pair-per-encounter subset.
+`is_first_pair_in_encounter` gives the one-pair-per-encounter subset. Saturations are
+already limited to 70–100% by p05.
 
 Outcomes
 --------
@@ -396,10 +397,10 @@ def generate_variables_outcomes(cleaned_dir: Path) -> tuple[pd.DataFrame, pd.Dat
         ("hidden_hypoxemia", "outcome", f"1 if SpO2 >= {HIDDEN_HYPOXEMIA_SPO2_MIN:g}% and "
                                         f"SaO2 < {HIDDEN_HYPOXEMIA_SAO2_BELOW:g}%, else 0"),
     ]
-    from_literature = ("spo2_minutes_before_abg", "hidden_hypoxemia", "abg_time", "spo2_time")
+    evidence: dict[str, str] = {column: "Wong2021, Matos2024" for column in
+                                ("spo2_minutes_before_abg", "hidden_hypoxemia", "abg_time", "spo2_time")}
     for column, role, description in pair_columns:
-        d.add(column, role, description, "pairs",
-              evidence="Wong2021, Matos2024" if column in from_literature else "")
+        d.add(column, role, description, "pairs", evidence=evidence.get(column, ""))
 
     # --- 2. Variables ---
     add_previous_abg(pairs, sao2, d)

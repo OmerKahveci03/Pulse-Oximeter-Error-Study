@@ -70,6 +70,27 @@ category.
 | Lab change (lactate, creatinine) | First value in a 7-day window starting 24 h after the ABG, compared with the last value in the 7 days before | `[Wong2021]` |
 | In-hospital mortality | Rest of the admission (`hospital_expire_flag`) | `[Wong2021]` |
 
+### Saturation range
+**p05 drops any SpO2 or SaO2 outside 70–100%** (`SATURATION_RANGE`), recorded in
+`cleaning_changes.csv`. Before this rule the p06 table had SaO2 1.1% and SpO2 2.0%.
+
+*Basis (sourced):*
+- `[Gottlieb2022]` (MIMIC-IV, ICU) removed blood-gas saturations < 70% or > 100% "to avoid
+  aberrant values as well as likely venous blood gas values, which are not directly
+  distinguished from arterial blood gas values under some laboratory codes".
+- `[Valbuena2022]` removed SaO2 and SpO2 < 70% to reduce "mislabeling a venous blood gas as
+  an arterial blood gas or data entry error".
+- `[Matos2024]` (BOLD) keeps only saturations 70–100%.
+- Oximeter accuracy is tested only over SaO2 70–100% (ISO 80601-2-61, adopted by FDA's 2013
+  guidance), so SpO2 below 70% is outside the devices' validated range. The ISO standard
+  still needs a saved reference.
+
+*Cost:* genuine SaO2 values below 70% in very sick patients are dropped too. Report the
+number dropped (from `cleaning_changes.csv`) as a limitation. `[Sato2025]`'s looser SaO2
+floor (50%) and its cap on |SpO2 − SaO2| (20 points) are not used: neither has a stated
+reason, and capping the error would cut off the outcome's tail.
+See [papers.md](papers.md#saturation-ranges-applied-checked-2026-11-22).
+
 ### Still to decide, using pair-level coverage
 - Final windows for the "Reasoned" rows, and whether the 24 h lab window loses too many pairs.
 - Whether to require *all* Priority 1 covariates for a pair to enter a model, as
