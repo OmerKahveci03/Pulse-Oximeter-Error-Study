@@ -42,7 +42,7 @@ import numpy as np
 import pandas as pd
 
 from consts import pid
-from data_utilities.FileHandling.io import load_df, write_df
+from data_utilities.FileHandling.io import load_df, parse_datetimes, write_df
 from p03_analyze_data import load_analysis_types
 from p04_extract_study_cohort import STUDY_SOURCE_TABLES, _delete, summarize_study_data
 from project_config import load_paths
@@ -374,7 +374,7 @@ def clean_ventilation(df: pd.DataFrame) -> tuple[pd.DataFrame, list[Change]]:
     if other.any():
         raise ValueError(f"ventilation durations in unknown units {sorted(uom[other].unique())}")
     df["valueuom"] = "min"
-    df, change = _drop(df, pd.to_datetime(df["endtime"]) <= pd.to_datetime(df["starttime"]), table,
+    df, change = _drop(df, parse_datetimes(df["endtime"]) <= parse_datetimes(df["starttime"]), table,
                        "endtime not after starttime", "endtime")
     changes.append(change)
     return df, changes
@@ -416,7 +416,7 @@ def coerce_types(table: str, df: pd.DataFrame) -> tuple[pd.DataFrame, list[Chang
         text: pd.Series = values.astype("string").str.strip()
         present: pd.Series = text.notna() & text.ne("")
         converted: pd.Series = (pd.to_numeric(text, errors="coerce") if kind == "numerical"
-                                else pd.to_datetime(text, errors="coerce"))
+                                else parse_datetimes(text))
         df[column] = converted
         changes.append(_change(table, "converted", int(present.sum()),
                                f"stored as text, converted to {'numbers' if kind == 'numerical' else 'datetimes'}",
