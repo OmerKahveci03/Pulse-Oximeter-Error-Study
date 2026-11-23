@@ -229,6 +229,14 @@ def add_patient_variables(pairs: pd.DataFrame, cleaned_dir: Path, d: Dictionary)
                          usecols=[*ADMISSION, "race_group", "hospital_expire_flag"])
     by_admission = encounters.dropna(subset=["hadm_id"]).drop_duplicates("hadm_id").set_index("hadm_id")
 
+    # Every pair's admission must exist in encounters; a mismatch means the IDs are written
+    # differently across tables, which would silently empty every admission-level join
+    unknown = pairs["hadm_id"].notna() & ~pairs["hadm_id"].isin(by_admission.index)
+    if unknown.any():
+        examples = pairs.loc[unknown, "hadm_id"].head(3).tolist()
+        raise ValueError(f"{int(unknown.sum()):,} of {len(pairs):,} pairs have a hadm_id not in encounters "
+                         f"(e.g. {examples}; encounters has e.g. {by_admission.index[:3].tolist()})")
+
     # Fallback when the admission is unknown: the patient's most common race group
     by_patient = encounters.groupby(pid)["race_group"]\
         .agg(lambda s: s.mode().iloc[0] if not s.mode().empty else pd.NA)

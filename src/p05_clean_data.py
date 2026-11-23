@@ -406,11 +406,30 @@ def _column_types(source_table: str) -> dict[str, str]:
 def coerce_types(table: str, df: pd.DataFrame) -> tuple[pd.DataFrame, list[Change]]:
     """ Convert columns stored as text to the type config/mimic_iv_3_1_types.yml gives them
     (numerical -> number, date -> datetime). Text that cannot be parsed becomes missing
-    and is recorded with examples; blank text is already missing and is not counted. """
+    and is recorded with examples; blank text is already missing and is not counted.
+
+    ID columns stay text, but an ID written as a float ("21234567.0", from a source column
+    that had missing values) is rewritten as "21234567" so it joins with the same ID in
+    other tables. """
     changes: list[Change] = []
     df = df.copy()
     for column, kind in _column_types(STUDY_SOURCE_TABLES[table]).items():
-        if column not in df.columns or kind not in ("numerical", "date"):
+        if column not in df.columns:
+            continue
+
+        # --- IDs: float-formatted text -> integer text ---
+        if kind == "id" and not pd.api.types.is_numeric_dtype(df[column]):
+            text: pd.Series = df[column].astype("string").str.strip()
+            float_text: pd.Series = text.str.fullmatch(r"\d+\.0+", na=False)
+            if float_text.any():
+                df[column] = text.str.replace(r"^(\d+)\.0+$", r"\1", regex=True)
+                examples: str = ", ".join(repr(v) for v in text[float_text].head(3))
+                changes.append(_change(table, "converted", int(float_text.sum()),
+                                       "ID stored as float text, trailing .0 removed so it joins across tables",
+                                       column, detail=f"e.g. {examples}"))
+            continue
+
+        if kind not in ("numerical", "date"):
             continue
         values: pd.Series = df[column]
         if (kind == "numerical" and pd.api.types.is_numeric_dtype(values)) or \
