@@ -55,11 +55,13 @@ Change = dict[str, object]
 # (Gottlieb2022, Valbuena2022); 70–100% is also the range oximeters are validated over.
 SATURATION_RANGE: tuple[float, float] = (70, 100)  # % (SpO2 and SaO2)
 
+# Heart rate, respiratory rate, MAP and temperature use Sato2025's ranges (Methods, Study
+# samples), the only published ranges for these covariates in an SpO2-SaO2 study.
 VITAL_RANGES: dict[str, tuple[float, float]] = {
-    "heart_rate": (1, 300),                 # bpm
-    "respiratory_rate": (1, 80),            # breaths/min
-    "mean_arterial_pressure": (1, 300),     # mmHg
-    "temperature": (25, 45),                # °C, after converting °F
+    "heart_rate": (30, 140),                # bpm (Sato2025)
+    "respiratory_rate": (5, 50),            # breaths/min (Sato2025)
+    "mean_arterial_pressure": (50, 180),    # mmHg (Sato2025)
+    "temperature": (32, 42),                # °C, after converting °F (Sato2025)
     "fio2": (21, 100),                      # %, after converting fractions; 21% is room air
     "weight": (20, 400),                    # kg
     "height": (100, 250),                   # cm

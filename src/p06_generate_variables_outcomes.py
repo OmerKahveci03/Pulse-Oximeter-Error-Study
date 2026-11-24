@@ -68,6 +68,13 @@ ADMISSION: list[str] = [pid, "hadm_id"]
 HIDDEN_HYPOXEMIA_SPO2_MIN: float = 88
 HIDDEN_HYPOXEMIA_SAO2_BELOW: float = 88
 
+# MIMIC top-codes anchor ages over 89 as 91; adding years since the anchor year would invent
+# ages above that, so ages are capped at the top code
+AGE_TOP_CODE: int = 91
+
+# BMI outside this range comes from a height or weight entry error; set to missing (Sato2025)
+BMI_RANGE: tuple[float, float] = (15, 50)
+
 MINUTE = pd.Timedelta(minutes=1)
 
 
@@ -217,10 +224,10 @@ def add_patient_variables(pairs: pd.DataFrame, cleaned_dir: Path, d: Dictionary)
 
     # MIMIC gives each patient's age in an anchor year; shift it to the ABG's year
     years_since_anchor = pairs["abg_time"].dt.year - pairs[pid].map(patients["anchor_year"])
-    pairs["age_at_abg"] = pairs[pid].map(patients["anchor_age"]) + years_since_anchor
+    pairs["age_at_abg"] = (pairs[pid].map(patients["anchor_age"]) + years_since_anchor).clip(upper=AGE_TOP_CODE)
     pairs["female"] = _flag(pairs[pid].map(patients["gender"]).eq("F"))
 
-    d.add("age_at_abg", "bedside", "Age (years) at the ABG; MIMIC caps anchor ages over 89 at 91",
+    d.add("age_at_abg", "bedside", f"Age (years) at the ABG, capped at {AGE_TOP_CODE} (MIMIC's top code for ages over 89)",
           "patients", "fixed", "Martins2024, Sato2025")
     d.add("female", "bedside", "1 if sex is female, else 0", "patients", "fixed", "Martins2024, Sato2025")
 
@@ -316,8 +323,10 @@ def add_event_variables(pairs: pd.DataFrame, cleaned_dir: Path, d: Dictionary) -
 
     # --- Derived: body mass index ---
     if {"weight", "height"} <= set(pairs.columns):
-        pairs["bmi"] = pairs["weight"] / (pairs["height"] / 100) ** 2
-        d.add("bmi", "bedside", "Body mass index from weight (kg) and height (cm)",
+        bmi = pairs["weight"] / (pairs["height"] / 100) ** 2
+        low, high = BMI_RANGE
+        pairs["bmi"] = bmi.where(bmi.between(low, high))
+        d.add("bmi", "bedside", f"Body mass index from weight (kg) and height (cm); missing outside {low:g}–{high:g}",
               "vitals", "as weight and height", "Sato2025")
 
 

@@ -91,6 +91,30 @@ floor (50%) and its cap on |SpO2 − SaO2| (20 points) are not used: neither has
 reason, and capping the error would cut off the outcome's tail.
 See [papers.md](papers.md#saturation-ranges-applied-checked-2026-11-22).
 
+### Plausible value ranges (p05 `VITAL_RANGES`; p06)
+Values outside these are dropped in p05 (or set to missing in p06) and counted in
+`cleaning_changes.csv`. Ranges come from a paper where one exists.
+
+| Variable | Range | Evidence | Confidence |
+|---|---|---|---|
+| SpO2, SaO2 | 70–100% | `[Gottlieb2022]`, `[Valbuena2022]` (see Saturation range above) | Sourced |
+| Heart rate | 30–140 bpm | `[Sato2025]`, Methods, Study samples | Sourced |
+| Respiratory rate | 5–50 /min | `[Sato2025]` | Sourced |
+| Mean arterial pressure | 50–180 mmHg | `[Sato2025]` | Sourced |
+| Temperature | 32–42 °C | `[Sato2025]` | Sourced |
+| BMI (p06) | 15–50 kg/m², else missing | `[Sato2025]` | Sourced |
+| Age (p06) | Capped at 91 | MIMIC-IV documentation: ages over 89 are top-coded as 91 | Sourced (dataset) |
+| FiO2, weight, height, labs, vasopressor rates | Wide limits that remove only impossible values (e.g. FiO2 21–100%) | No paper found | Reasoned; replace if a source turns up |
+
+Sato2025 applied its ranges as cohort exclusions, so real extremes (e.g. HR > 140 in septic
+shock) are lost along with artifacts. Report the number of values dropped as a limitation.
+
+**Vital-sign window stays at Sato2025's 10 minutes**, although vitals are charted about hourly
+and ~61% of pairs have no HR, RR or MAP that recent. Widening it would need a paper that uses
+a longer window. Until then, handle the missingness at the modeling step (Sato2025 excluded
+incomplete records; `[Martins2024]` imputed normal-range midpoints; `[Wong2021]` used missing
+indicators).
+
 ### Still to decide, using pair-level coverage
 - Final windows for the "Reasoned" rows, and whether the 24 h lab window loses too many pairs.
 - Whether to require *all* Priority 1 covariates for a pair to enter a model, as
