@@ -23,3 +23,5 @@ paths:
   # --- Blood Gas Study: analysis table (p06) ---
   variables_dir: "${cleaned_dir}/variables"                         # all_variables.parquet and its column dictionary
   variables_summary_dir: "${variables_dir}/summary"                 # Summary of the analysis table
+  # --- Blood Gas Study: cohorts and splits (p07) ---
+  cohorts_dir: "${variables_dir}/cohorts"                           # Analysis table with cohort flags and splits, Table 1

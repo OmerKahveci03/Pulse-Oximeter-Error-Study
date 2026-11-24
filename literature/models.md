@@ -41,6 +41,12 @@ Outcome: device error = SpO2 − SaO2 (continuous). Each patient contributes man
 - **External or temporal validation.** `[Sato2025]` saw a large drop on its MIMIC-IV
   validation set, by one summary's account. A temporal split within MIMIC-IV
   (`anchor_year_group`) is feasible.
+  - **Decision (2026-11-23):** the primary split is **random by patient** (`subject_id`),
+    to keep enough hidden hypoxemia cases in each set (~2% of pairs). The **temporal split**
+    (train on earlier `anchor_year_group`s, test on later ones) is a secondary robustness
+    check. MIMIC shifts each patient's dates, so `anchor_year_group` is the only real-time
+    information. It is coarse (3-year groups), and 2020–2022 includes COVID, which confounds
+    a drop in performance on the latest group.
 - **Fairness by race.** Report performance for each racial group (`[Martins2024]`,
   `[Wong2021]`).
 - **Interpretability.** Use SHAP for the tree models (`[SaO2Prediction2025]`).

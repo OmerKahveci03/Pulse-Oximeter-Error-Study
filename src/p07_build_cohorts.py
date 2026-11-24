@@ -1,0 +1,277 @@
+"""
+Define the analysis cohorts and the patient-level splits on the p06 analysis table.
+
+Cohorts (0/1 columns; filter on them downstream)
+-------
+in_primary_window  SpO2 at most PRIMARY_WINDOW_MINS (5) minutes before the ABG (Wong2021, BOLD)
+primary_cohort     the first in-window pair of each admission (Wong2021, BOLD): the main
+                   cohort for both aims. Every in-window pair is the mixed-effects cohort
+race_known         race_group is not "Unknown". Required for every comparison between race
+                   groups; Unknown is not a group (Wong2021, Sjoding2020)
+
+Splits (one per patient, so no patient's pairs fall on both sides)
+------
+random_split       train / validation / test, random by patient and stratified by whether
+                   the patient ever has hidden hypoxemia. The primary split
+temporal_split     by MIMIC's anchor_year_group, the only date information not shifted per
+                   patient: earlier years train, later years test. A robustness check only;
+                   the groups are coarse and 2020-2022 includes COVID (see literature/models.md)
+
+Outputs (directories from config.yml; reads variables_dir and cleaned_dir)
+-------
+cohorts_dir/analysis_table.parquet   the p06 table plus the cohort and split columns
+cohorts_dir/column_dictionary.csv    p06's dictionary plus the new columns
+cohorts_dir/patient_splits.csv       one row per patient with both splits
+cohorts_dir/exclusion_flow.csv       pairs, patients and outcomes left after each step
+cohorts_dir/table_one.csv            primary cohort with known race, overall and by race
+cohorts_dir/run_settings.json
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+
+from consts import pid
+from data_utilities.Analysis.table_one import table_one
+from data_utilities.FileHandling.io import load_df, write_df
+from p04_extract_study_cohort import TIMEDIFF_MINS, _delete
+from p06_generate_variables_outcomes import ADMISSION, Dictionary, _flag
+from project_config import load_paths
+
+
+# ==== SETTINGS ====
+# Wong2021 and BOLD (Matos2024): the closest SpO2 within the 5 minutes before the ABG
+PRIMARY_WINDOW_MINS: float = 5
+
+UNKNOWN_RACE: str = "Unknown"
+RACE_ORDER: list[str] = ["White", "Black", "Hispanic", "Asian", "Other"]
+
+# Random split by patient; the seed makes it reproducible
+SPLIT_FRACTIONS: dict[str, float] = {"train": 0.70, "validation": 0.15, "test": 0.15}
+SPLIT_SEED: int = 5720
+
+# Temporal split: every anchor_year_group must be listed, so a new group raises
+TEMPORAL_SPLITS: dict[str, str] = {
+    "2008 - 2010": "train",
+    "2011 - 2013": "train",
+    "2014 - 2016": "train",
+    "2017 - 2019": "validation",
+    "2020 - 2022": "test",
+}
+
+
+# ==== COHORTS ====
+def add_cohort_flags(table: pd.DataFrame, d: Dictionary) -> None:
+    """ The 0/1 cohort columns described in the module docstring. """
+
+    # --- SpO2 within the primary window before the ABG ---
+    in_window: pd.Series = table["spo2_minutes_before_abg"].le(PRIMARY_WINDOW_MINS)
+    table["in_primary_window"] = _flag(in_window)
+
+    # --- First in-window pair of each admission (ties broken by specimen, for determinism) ---
+    first_pairs = table.loc[in_window]\
+        .sort_values(["abg_time", "specimen_id"])\
+        .groupby(ADMISSION, sort=False)\
+        .head(1)
+    table["primary_cohort"] = _flag(pd.Series(table.index.isin(first_pairs.index), index=table.index))
+
+    # --- Race recorded ---
+    table["race_known"] = _flag(table["race_group"].ne(UNKNOWN_RACE))
+
+    d.add("in_primary_window", "metadata",
+          f"1 if the SpO2 is at most {PRIMARY_WINDOW_MINS:g} min before the ABG, else 0",
+          "pairs", f"<= {PRIMARY_WINDOW_MINS:g} min", "Wong2021, Matos2024")
+    d.add("primary_cohort", "metadata", "1 for the first in-window pair of each admission, else 0",
+          "pairs", "first in-window pair per admission", "Wong2021, Matos2024")
+    d.add("race_known", "metadata", f"1 if race_group is not {UNKNOWN_RACE}, else 0; required for race comparisons",
+          "encounters", "admission", "Wong2021, Sjoding2020")
+
+
+# ==== SPLITS ====
+def random_split(strata: pd.Series) -> pd.Series:
+    """ train / validation / test for each patient (the index of `strata`). Within each
+    stratum, patients are shuffled and cut at SPLIT_FRACTIONS, so every split gets its share
+    of each stratum. """
+
+    names: np.ndarray = np.array(list(SPLIT_FRACTIONS))
+    cuts: np.ndarray = np.cumsum(list(SPLIT_FRACTIONS.values()))
+    if not np.isclose(cuts[-1], 1):
+        raise ValueError(f"SPLIT_FRACTIONS must add up to 1, not {cuts[-1]:g}")
+
+    rng = np.random.default_rng(SPLIT_SEED)
+    split = pd.Series(pd.NA, index=strata.index, dtype="string")
+
+    for stratum in sorted(strata.unique()):
+        # Sorting first makes the result independent of the input row order
+        patients = rng.permutation(np.sort(strata.index[strata.eq(stratum)].to_numpy()))
+        position = (np.arange(len(patients)) + 0.5) / len(patients)  # each patient's place in (0, 1)
+        split[patients] = names[np.searchsorted(cuts, position)]
+    return split
+
+
+def build_patient_splits(table: pd.DataFrame, patients: pd.DataFrame) -> pd.DataFrame:
+    """ One row per patient in the table, with the stratum and both splits. """
+
+    # --- Stratum: does the patient ever have hidden hypoxemia? ---
+    splits = table.groupby(pid)["hidden_hypoxemia"].max().rename("ever_hidden_hypoxemia").astype("Int8").to_frame()
+    splits["random_split"] = random_split(splits["ever_hidden_hypoxemia"])
+
+    # --- Temporal split from the (unshifted) anchor year group ---
+    splits["anchor_year_group"] = splits.index.map(patients.set_index(pid)["anchor_year_group"])
+    unlisted = sorted(set(splits["anchor_year_group"].dropna()) - set(TEMPORAL_SPLITS))
+    if unlisted or splits["anchor_year_group"].isna().any():
+        raise ValueError(f"anchor_year_group missing or not in TEMPORAL_SPLITS: {unlisted or 'missing values'}")
+    splits["temporal_split"] = splits["anchor_year_group"].map(TEMPORAL_SPLITS)
+
+    return splits.reset_index()
+
+
+def add_split_columns(table: pd.DataFrame, splits: pd.DataFrame, d: Dictionary) -> None:
+    """ Each pair takes its patient's splits. """
+    by_patient = splits.set_index(pid)
+    for column in ("anchor_year_group", "random_split", "temporal_split"):
+        table[column] = table[pid].map(by_patient[column])
+
+    d.add("anchor_year_group", "metadata", "Real 3-year window of the patient's anchor year (not date-shifted)",
+          "patients", "fixed")
+    d.add("random_split", "metadata",
+          "train / validation / test, random by patient, stratified by ever having hidden hypoxemia (primary)",
+          "patients", "fixed")
+    d.add("temporal_split", "metadata", "train / validation / test by anchor_year_group (robustness check)",
+          "patients", "fixed")
+
+
+# ==== REPORTING ====
+def exclusion_flow(table: pd.DataFrame) -> pd.DataFrame:
+    """ Pairs, patients, admissions and hidden hypoxemia left after each cohort step. """
+    steps: list[tuple[str, pd.Series]] = [
+        (f"Pairs with SpO2 <= {TIMEDIFF_MINS} min before the ABG", pd.Series(True, index=table.index)),
+        (f"SpO2 <= {PRIMARY_WINDOW_MINS:g} min before the ABG", table["in_primary_window"].eq(1)),
+        ("First in-window pair per admission (primary cohort)", table["primary_cohort"].eq(1)),
+        ("Race known (race comparisons)", table["primary_cohort"].eq(1) & table["race_known"].eq(1)),
+    ]
+
+    rows: list[dict[str, object]] = []
+    for step, keep in steps:
+        kept = table.loc[keep]
+        rows.append({"step": step,
+                     "pairs": len(kept),
+                     "patients": kept[pid].nunique(),
+                     "admissions": kept["hadm_id"].nunique(),
+                     "hidden_hypoxemia": int(kept["hidden_hypoxemia"].sum()),
+                     "hidden_hypoxemia_pct": round(100 * kept["hidden_hypoxemia"].mean(), 2) if len(kept) else 0.0})
+    return pd.DataFrame(rows)
+
+
+def build_table_one(table: pd.DataFrame, dictionary: pd.DataFrame) -> pd.DataFrame:
+    """ Table 1 of the primary cohort with known race, overall and by race group: every
+    outcome and variable (roles outcome, bedside, from_abg) except race itself. """
+    cohort = table.loc[table["primary_cohort"].eq(1) & table["race_known"].eq(1)]
+
+    roles = dictionary.set_index("column")["role"]
+    described = [column for column in table.columns
+                 if roles[column] in ("outcome", "bedside", "from_abg") and column != "race_group"]
+    binary = [column for column in described if str(table[column].dtype) == "Int8"]  # p06 writes 0/1 flags as Int8
+    numerical = [column for column in described if column not in binary]
+
+    return table_one(cohort, "race_group", numerical=numerical, binary=binary, group_order=RACE_ORDER)
+
+
+# ==== PIPELINE ====
+def build_cohorts(table: pd.DataFrame,
+                  dictionary: pd.DataFrame,
+                  patients: pd.DataFrame) -> dict[str, pd.DataFrame]:
+    """ Every p07 output, keyed by file name. """
+    table = table.copy()
+
+    # --- 1. New columns, described alongside p06's dictionary ---
+    d = Dictionary()
+    add_cohort_flags(table, d)
+    splits = build_patient_splits(table, patients)
+    add_split_columns(table, splits, d)
+
+    new_columns = d.frame()
+    new_columns["missing_pct"] = new_columns["column"].map(table.isna().mean() * 100).round(2)
+    full_dictionary = pd.concat([dictionary, new_columns], ignore_index=True)
+
+    undescribed = sorted(set(table.columns) ^ set(full_dictionary["column"]))
+    if undescribed:
+        raise RuntimeError(f"Columns and dictionary disagree: {undescribed}")
+
+    # --- 2. Reports ---
+    return {"analysis_table.parquet": table,
+            "column_dictionary.csv": full_dictionary,
+            "patient_splits.csv": splits,
+            "exclusion_flow.csv": exclusion_flow(table),
+            "table_one.csv": build_table_one(table, full_dictionary)}
+
+
+def _fingerprint(variables_dir: Path, cleaned_dir: Path) -> dict[str, object]:
+    """ p07's code and its inputs; a change in any of them rebuilds the outputs. """
+    inputs = [variables_dir / "all_variables.parquet", variables_dir / "column_dictionary.csv",
+              cleaned_dir / "patients.parquet"]
+    return {"p07_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
+            "inputs": {path.name: [path.stat().st_size, path.stat().st_mtime_ns] for path in inputs}}
+
+
+def p07_build_cohorts(overwrite: bool = False) -> None:
+    """ Build every p07 output, skipped when built from the same inputs.
+    `overwrite=True` deletes all previous p07 outputs first. """
+
+    # --- Paths (every directory comes from config.yml) ---
+    all_paths: dict[str, Path] = load_paths()
+    variables_dir: Path = all_paths["variables_dir"]
+    cleaned_dir: Path = all_paths["cleaned_dir"]
+    out_dir: Path = all_paths["cohorts_dir"]
+    settings_fp: Path = out_dir / "run_settings.json"
+
+    if overwrite and out_dir.exists():
+        _delete(out_dir)
+
+    # --- Skip when built from the same inputs ---
+    fingerprint = _fingerprint(variables_dir, cleaned_dir)
+    saved = json.loads(settings_fp.read_text(encoding="utf-8")) if settings_fp.exists() else None
+    if saved == fingerprint:
+        print(f"Cohorts skipped, current: {out_dir}", flush=True)
+        return
+    if out_dir.exists():
+        print("Rebuilding: p07's code or its inputs changed", flush=True)
+        _delete(out_dir)
+
+    # --- Build ---
+    outputs = build_cohorts(table=load_df(files=str(variables_dir / "all_variables.parquet")),
+                            dictionary=load_df(files=str(variables_dir / "column_dictionary.csv")),
+                            patients=load_df(files=str(cleaned_dir / "patients.parquet"),
+                                             usecols=[pid, "anchor_year_group"]))
+
+    # --- Write (run settings last: marks completion) ---
+    out_dir.mkdir(parents=True, exist_ok=True)
+    for name, frame in outputs.items():
+        write_df(df=frame, write_fp=str(out_dir / name))
+    settings_fp.write_text(json.dumps(fingerprint, indent=2), encoding="utf-8")
+
+    # --- Report ---
+    table = outputs["analysis_table.parquet"]
+    print(outputs["exclusion_flow.csv"].to_string(index=False), flush=True)
+    for split in ("random_split", "temporal_split"):
+        counts = table.groupby(split).agg(pairs=(pid, "size"), patients=(pid, "nunique"),
+                                          hidden_hypoxemia=("hidden_hypoxemia", "sum"))
+        print(f"\n{split}\n{counts.to_string()}", flush=True)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--overwrite", action="store_true", help="Delete previous p07 outputs and rebuild")
+    args = parser.parse_args()
+
+    if not (load_paths()["status_dir"] / "p06_success.txt").is_file():
+        parser.error("p06 has not completed successfully; build the analysis table first")
+
+    p07_build_cohorts(overwrite=args.overwrite)
+    print("p07 completed successfully.", flush=True)

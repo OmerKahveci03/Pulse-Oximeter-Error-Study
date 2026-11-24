@@ -20,6 +20,7 @@ REQUIRED_KEYS = (
     "status_dir", "env_dir", "raw_dir", "curated_dir", "lookup_dir", "summary_dir",
     "blood_gas_dir", "blood_gas_metrics_dir", "blood_gas_summary_dir", "cohort_cache_dir",
     "cleaned_dir", "cleaned_metrics_dir", "cleaned_summary_dir", "variables_dir", "variables_summary_dir",
+    "cohorts_dir",
 )
 
 
