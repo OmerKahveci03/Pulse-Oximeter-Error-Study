@@ -3,11 +3,15 @@ Define the analysis cohorts and the patient-level splits on the p06 analysis tab
 
 Cohorts (0/1 columns; filter on them downstream)
 -------
-in_primary_window  SpO2 at most PRIMARY_WINDOW_MINS (5) minutes before the ABG (Wong2021, BOLD)
-primary_cohort     the first in-window pair of each admission (Wong2021, BOLD): the main
-                   cohort for both aims. Every in-window pair is the mixed-effects cohort
+primary_cohort     every pair with the SpO2 at most PRIMARY_WINDOW_MINS (10) minutes before
+                   the ABG (Sjoding2020, Valbuena2022, Fawzy2022, Sato2025). The main cohort
+                   for both aims; repeated pairs per patient are handled in the models
+wong_cohort        the first pair of each admission with the SpO2 at most WONG_WINDOW_MINS (5)
+                   minutes before the ABG (Wong2021, BOLD). Sensitivity analysis
 race_known         race_group is not "Unknown". Required for every comparison between race
                    groups; Unknown is not a group (Wong2021, Sjoding2020)
+The whole table (SpO2 up to 30 minutes before) is a second sensitivity analysis, in the
+way Valbuena2022 checked its results across windows.
 
 Splits (one per patient, so no patient's pairs fall on both sides)
 ------
@@ -23,7 +27,7 @@ cohorts_dir/analysis_table.parquet   the p06 table plus the cohort and split col
 cohorts_dir/column_dictionary.csv    p06's dictionary plus the new columns
 cohorts_dir/patient_splits.csv       one row per patient with both splits
 cohorts_dir/exclusion_flow.csv       pairs, patients and outcomes left after each step
-cohorts_dir/table_one.csv            primary cohort with known race, overall and by race
+cohorts_dir/table_one.csv            one row per patient (first primary pair), known race, by race
 cohorts_dir/run_settings.json
 """
 
@@ -46,11 +50,17 @@ from project_config import load_paths
 
 
 # ==== SETTINGS ====
-# Wong2021 and BOLD (Matos2024): the closest SpO2 within the 5 minutes before the ABG
-PRIMARY_WINDOW_MINS: float = 5
+# Sjoding2020, Valbuena2022, Fawzy2022, Sato2025: SpO2 within 10 minutes of the ABG, every pair
+PRIMARY_WINDOW_MINS: float = 10
+
+# Wong2021 and BOLD (Matos2024): the first ABG per admission with an SpO2 in the 5 minutes before
+WONG_WINDOW_MINS: float = 5
 
 UNKNOWN_RACE: str = "Unknown"
 RACE_ORDER: list[str] = ["White", "Black", "Hispanic", "Asian", "Other"]
+
+# Left out of Table 1: race is the grouping; co-oximetry is missing for over 99% of pairs
+TABLE_ONE_EXCLUDED: frozenset[str] = frozenset({"race_group", "carboxyhemoglobin", "methemoglobin"})
 
 # Random split by patient; the seed makes it reproducible
 SPLIT_FRACTIONS: dict[str, float] = {"train": 0.70, "validation": 0.15, "test": 0.15}
@@ -70,25 +80,25 @@ TEMPORAL_SPLITS: dict[str, str] = {
 def add_cohort_flags(table: pd.DataFrame, d: Dictionary) -> None:
     """ The 0/1 cohort columns described in the module docstring. """
 
-    # --- SpO2 within the primary window before the ABG ---
-    in_window: pd.Series = table["spo2_minutes_before_abg"].le(PRIMARY_WINDOW_MINS)
-    table["in_primary_window"] = _flag(in_window)
+    # --- Primary: every pair with the SpO2 within the primary window ---
+    table["primary_cohort"] = _flag(table["spo2_minutes_before_abg"].le(PRIMARY_WINDOW_MINS))
 
-    # --- First in-window pair of each admission (ties broken by specimen, for determinism) ---
-    first_pairs = table.loc[in_window]\
+    # --- Wong2021: first pair of each admission within its 5-minute window (ties broken by specimen) ---
+    first_pairs = table.loc[table["spo2_minutes_before_abg"].le(WONG_WINDOW_MINS)]\
         .sort_values(["abg_time", "specimen_id"])\
         .groupby(ADMISSION, sort=False)\
         .head(1)
-    table["primary_cohort"] = _flag(pd.Series(table.index.isin(first_pairs.index), index=table.index))
+    table["wong_cohort"] = _flag(pd.Series(table.index.isin(first_pairs.index), index=table.index))
 
     # --- Race recorded ---
     table["race_known"] = _flag(table["race_group"].ne(UNKNOWN_RACE))
 
-    d.add("in_primary_window", "metadata",
-          f"1 if the SpO2 is at most {PRIMARY_WINDOW_MINS:g} min before the ABG, else 0",
-          "pairs", f"<= {PRIMARY_WINDOW_MINS:g} min", "Wong2021, Matos2024")
-    d.add("primary_cohort", "metadata", "1 for the first in-window pair of each admission, else 0",
-          "pairs", "first in-window pair per admission", "Wong2021, Matos2024")
+    d.add("primary_cohort", "metadata",
+          f"1 if the SpO2 is at most {PRIMARY_WINDOW_MINS:g} min before the ABG, else 0 (every such pair)",
+          "pairs", f"<= {PRIMARY_WINDOW_MINS:g} min", "Sjoding2020, Valbuena2022, Fawzy2022, Sato2025")
+    d.add("wong_cohort", "metadata",
+          f"1 for the first pair of each admission with the SpO2 at most {WONG_WINDOW_MINS:g} min before, else 0",
+          "pairs", f"first pair per admission, <= {WONG_WINDOW_MINS:g} min", "Wong2021, Matos2024")
     d.add("race_known", "metadata", f"1 if race_group is not {UNKNOWN_RACE}, else 0; required for race comparisons",
           "encounters", "admission", "Wong2021, Sjoding2020")
 
@@ -152,9 +162,10 @@ def exclusion_flow(table: pd.DataFrame) -> pd.DataFrame:
     """ Pairs, patients, admissions and hidden hypoxemia left after each cohort step. """
     steps: list[tuple[str, pd.Series]] = [
         (f"Pairs with SpO2 <= {TIMEDIFF_MINS} min before the ABG", pd.Series(True, index=table.index)),
-        (f"SpO2 <= {PRIMARY_WINDOW_MINS:g} min before the ABG", table["in_primary_window"].eq(1)),
-        ("First in-window pair per admission (primary cohort)", table["primary_cohort"].eq(1)),
-        ("Race known (race comparisons)", table["primary_cohort"].eq(1) & table["race_known"].eq(1)),
+        (f"Primary cohort: SpO2 <= {PRIMARY_WINDOW_MINS:g} min before the ABG", table["primary_cohort"].eq(1)),
+        ("Primary cohort, race known (race comparisons)", table["primary_cohort"].eq(1) & table["race_known"].eq(1)),
+        (f"Wong cohort: first pair per admission, SpO2 <= {WONG_WINDOW_MINS:g} min", table["wong_cohort"].eq(1)),
+        ("Wong cohort, race known", table["wong_cohort"].eq(1) & table["race_known"].eq(1)),
     ]
 
     rows: list[dict[str, object]] = []
@@ -170,13 +181,23 @@ def exclusion_flow(table: pd.DataFrame) -> pd.DataFrame:
 
 
 def build_table_one(table: pd.DataFrame, dictionary: pd.DataFrame) -> pd.DataFrame:
-    """ Table 1 of the primary cohort with known race, overall and by race group: every
-    outcome and variable (roles outcome, bedside, from_abg) except race itself. """
-    cohort = table.loc[table["primary_cohort"].eq(1) & table["race_known"].eq(1)]
+    """ Table 1, overall and by race group, with one row per patient with known race: their
+    first primary-cohort pair, so patients with long stays don't dominate. Describes every
+    outcome and variable except race itself, the previous-ABG inputs (`prev_*`) and the
+    co-oximetry values that are almost never measured. """
 
+    # --- One row per patient: the first primary pair ---
+    cohort = table.loc[table["primary_cohort"].eq(1) & table["race_known"].eq(1)]\
+        .sort_values(["abg_time", "specimen_id"])\
+        .groupby(pid, sort=False)\
+        .head(1)
+
+    # --- Variables to describe ---
     roles = dictionary.set_index("column")["role"]
     described = [column for column in table.columns
-                 if roles[column] in ("outcome", "bedside", "from_abg") and column != "race_group"]
+                 if roles[column] in ("outcome", "bedside", "from_abg")
+                 and column not in TABLE_ONE_EXCLUDED
+                 and not column.startswith("prev_")]
     binary = [column for column in described if str(table[column].dtype) == "Int8"]  # p06 writes 0/1 flags as Int8
     numerical = [column for column in described if column not in binary]
 

@@ -50,7 +50,7 @@ category.
 
 | Variable(s) | Window, before the ABG | Evidence | Confidence |
 |---|---|---|---|
-| SpO2 (the pair) | Closest SpO2 ≤ 5 min (primary); extracted up to 30 min for sensitivity analyses | `[Wong2021]` "closest Spo2 value recorded within the previous 5 minutes"; `[Matos2024]` [−5, 0] min | Sourced |
+| SpO2 (the pair) | Closest SpO2 ≤ 10 min, every pair (primary); ≤ 5 min, first pair per admission, and ≤ 30 min as sensitivity analyses | `[Sjoding2020]`, `[Valbuena2022]`, `[Fawzy2022]`, `[Sato2025]`: 10 min. `[Wong2021]` "closest Spo2 value recorded within the previous 5 minutes"; `[Matos2024]` [−5, 0] min | Sourced |
 | pCO2, pO2, pH, blood gas hemoglobin, carboxyhemoglobin, methemoglobin | **Same ABG specimen** (`specimen_id`): no window needed | Measured on the same blood sample as the SaO2 | Reasoned (by definition) |
 | Lactate | Same ABG specimen if available; otherwise most recent ≤ 4 h | `[Matos2024]`: volatile labs such as lactate ≤ 4 h before the SaO2 | Sourced (summary) |
 | Heart rate, respiratory rate, mean arterial pressure | Most recent ≤ 10 min | `[Sato2025]`: "MBP, RR, and HR measurements were needed within 10 minutes of the SaO₂ reading" | Sourced (we add "before"; Sato doesn't state a direction) |

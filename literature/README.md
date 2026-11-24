@@ -23,7 +23,7 @@ how they justify the variables we extract and the models we try.
 - **Hidden hypoxemia definition:** SpO2 ≥ 88% with SaO2 < 88%, as in `[Wong2021]`.
   Other papers use narrower SpO2 ranges (see the comparison table in `papers.md`); a
   sensitivity analysis with the `[Sjoding2020]` definition is easy to justify.
-- **Pairing window:** 5 minutes is the most common choice in MIMIC-based work
+- **Pairing window** (see the primary cohort decision below): 5 minutes is the most common choice in MIMIC-based work
   (`[Wong2021]`, `[Matos2024]`); 10 minutes in `[Sjoding2020]`, `[Valbuena2022]`,
   `[Fawzy2022]` and `[Sato2025]`. No paper found uses 30 minutes as its window
   (`[Wong2021]` used it only as a first pass before narrowing to 5), so treat 30 minutes
@@ -40,6 +40,11 @@ how they justify the variables we extract and the models we try.
   looking back only, taking the most recent value in the same admission and keeping its
   time gap. Per-variable windows, each with its evidence and confidence, are in
   [clinical_variables.md](clinical_variables.md#timing-relative-to-the-paired-measurement).
-- **Open: one pair per encounter or all pairs?** `[Wong2021]`, `[Matos2024]` and
-  `[Mettler2024]` keep only the first pair per encounter or patient. `[Sjoding2020]` and
-  `[Valbuena2022]` keep all pairs. Keeping all pairs suits the mixed-effects models in Aim 1.
+- **Primary cohort (decided 2026-11-23): every pair with the SpO2 at most 10 minutes
+  before the ABG**, as in `[Sjoding2020]`, `[Valbuena2022]`, `[Fawzy2022]` and `[Sato2025]`.
+  Repeated pairs per patient are handled by the mixed-effects models (Aim 1) and by
+  splitting by patient (Aim 2). `[Wong2021]`'s stricter cohort (first pair per admission,
+  5 minutes; also `[Matos2024]`) cut the cohort to 6,017 pairs with 129 hidden hypoxemia
+  cases, too few for Aim 2 and for comparisons between race groups; it is kept as a
+  sensitivity analysis. The whole table (30 minutes) is a second sensitivity analysis.
+  Counts are in p07's `exclusion_flow.csv`.
