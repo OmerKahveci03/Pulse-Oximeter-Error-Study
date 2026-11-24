@@ -59,8 +59,10 @@ WONG_WINDOW_MINS: float = 5
 UNKNOWN_RACE: str = "Unknown"
 RACE_ORDER: list[str] = ["White", "Black", "Hispanic", "Asian", "Other"]
 
-# Left out of Table 1: race is the grouping; co-oximetry is missing for over 99% of pairs
-TABLE_ONE_EXCLUDED: frozenset[str] = frozenset({"race_group", "carboxyhemoglobin", "methemoglobin"})
+# Left out of Table 1: race is the grouping; the same-specimen co-oximetry values and blood
+# gas hemoglobin are missing for about 95% of pairs or more (hematology hemoglobin is kept)
+TABLE_ONE_EXCLUDED: frozenset[str] = frozenset({"race_group", "carboxyhemoglobin", "methemoglobin",
+                                                "hemoglobin_blood_gas"})
 
 # Random split by patient; the seed makes it reproducible
 SPLIT_FRACTIONS: dict[str, float] = {"train": 0.70, "validation": 0.15, "test": 0.15}
@@ -280,10 +282,14 @@ def p07_build_cohorts(overwrite: bool = False) -> None:
     # --- Report ---
     table = outputs["analysis_table.parquet"]
     print(outputs["exclusion_flow.csv"].to_string(index=False), flush=True)
+
+    # Splits as the models will see them: within the primary cohort
+    primary = table.loc[table["primary_cohort"].eq(1)]
     for split in ("random_split", "temporal_split"):
-        counts = table.groupby(split).agg(pairs=(pid, "size"), patients=(pid, "nunique"),
-                                          hidden_hypoxemia=("hidden_hypoxemia", "sum"))
-        print(f"\n{split}\n{counts.to_string()}", flush=True)
+        counts = primary.groupby(split).agg(pairs=(pid, "size"), patients=(pid, "nunique"),
+                                            hidden_hypoxemia=("hidden_hypoxemia", "sum"))
+        counts["hidden_hypoxemia_pct"] = (100 * counts["hidden_hypoxemia"] / counts["pairs"]).round(2)
+        print(f"\n{split}, primary cohort\n{counts.to_string()}", flush=True)
 
 
 if __name__ == "__main__":
