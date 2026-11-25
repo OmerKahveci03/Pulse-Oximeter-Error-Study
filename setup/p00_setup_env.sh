@@ -32,10 +32,10 @@ if (( ${#missing[@]} )); then
   exit 1
 fi
 
-# Resolve paths from config.yml and skip setup when its success marker exists.
+# Resolve paths from config/paths.yml and skip setup when its success marker exists.
 command -v python3 >/dev/null || { echo "python3 is required" >&2; exit 1; }
-mapfile -t paths < <(pipeline_paths "$repo_dir/config.yml")
-[[ "${#paths[@]}" -eq 4 ]] || { echo "Invalid config.yml paths" >&2; exit 1; }
+mapfile -t paths < <(pipeline_paths "$repo_dir/config/paths.yml")
+[[ "${#paths[@]}" -eq 4 ]] || { echo "Invalid config/paths.yml paths" >&2; exit 1; }
 status_dir="${paths[0]}"
 env_dir="${paths[1]}"
 requirements_hash="$(sha256sum "$repo_dir/requirements.txt" | cut -d ' ' -f 1)"

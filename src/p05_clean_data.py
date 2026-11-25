@@ -6,7 +6,7 @@ written to cleaned_dir/<table>.parquet. Each function returns the cleaned
 DataFrame plus a list of change records; together they form cleaning_changes.csv, which
 states every change as a rule and a row count (e.g. "835,914 rows converted from °F to
 °C"). The same summaries as p04 are then written to cleaned_summary_dir. All directories
-are defined in config.yml.
+are defined in config/paths.yml.
 
 Cleaning principles
 -------------------
@@ -473,7 +473,7 @@ def p05_clean_data(overwrite: bool = False) -> None:
     (skipped per table when its summary exists). `overwrite=True` deletes all previous
     p05 outputs first. """
 
-    all_paths: dict[str, Path] = load_paths()  # every directory comes from config.yml
+    all_paths: dict[str, Path] = load_paths()  # every directory comes from config/paths.yml
     data_dir: Path = all_paths["curated_dir"]
     blood_gas_dir: Path = all_paths["blood_gas_dir"]
     cleaned_dir: Path = all_paths["cleaned_dir"]
@@ -481,7 +481,7 @@ def p05_clean_data(overwrite: bool = False) -> None:
     summary_dir: Path = all_paths["cleaned_summary_dir"]
     changes_fp: Path = metrics_dir / "cleaning_changes.csv"
     settings_fp: Path = metrics_dir / "run_settings.json"
-    # Only p05's own outputs: cleaned_dir also holds later steps' folders (see config.yml)
+    # Only p05's own outputs: cleaned_dir also holds later steps' folders (see config/paths.yml)
     own_outputs: list[Path] = [*(cleaned_dir / f"{table}.parquet" for table in STUDY_SOURCE_TABLES),
                                metrics_dir, summary_dir]
 

@@ -1,6 +1,6 @@
-"""Read the repository's path config (config.yml) and resolve every directory.
+"""Read the repository's path config (config/paths.yml) and resolve every directory.
 
-config.yml is the single source of truth for where pipeline outputs live. Under
+config/paths.yml is the single source of truth for where pipeline outputs live. Under
 `paths:`, each entry is resolved in file order:
 
 - `${HPG_GROUP_NAME}` / `${USER}` expand from .env (or the environment);
@@ -39,7 +39,7 @@ def _scalar(text: str) -> str:
 
 
 def _read_entries(config: Path) -> dict[str, str]:
-    """The `paths:` entries of config.yml, in file order."""
+    """The `paths:` entries of the path config, in file order."""
     values: dict[str, str] = {}
     in_paths = False
     for line in config.read_text(encoding="utf-8").splitlines():
@@ -51,18 +51,20 @@ def _read_entries(config: Path) -> dict[str, str]:
         if in_paths and re.match(r"^  [A-Za-z_][A-Za-z_0-9]*\s*:", line):
             key, raw = line.strip().split(":", 1)
             if key in values:
-                raise ValueError(f"config.yml defines paths.{key} twice")
+                raise ValueError(f"{config.name} defines paths.{key} twice")
             values[key] = _scalar(raw)
     return values
 
 
 def load_paths(config_file: str | Path | None = None) -> dict[str, Path]:
-    """Resolve every `paths:` entry of config.yml to an absolute path."""
-    config = Path(config_file or Path(__file__).resolve().parents[1] / "config.yml").resolve()
+    """Resolve every `paths:` entry of config/paths.yml to an absolute path. The file
+    lives in <repository>/config/, and .env in the repository root."""
+    config = Path(config_file or Path(__file__).resolve().parents[1] / "config" / "paths.yml").resolve()
+    repo_dir = config.parent.parent
     values = _read_entries(config)
 
     env_values: dict[str, str] = {}
-    env_file = config.parent / ".env"
+    env_file = repo_dir / ".env"
     if env_file.exists():
         for line in env_file.read_text(encoding="utf-8").splitlines():
             match = re.match(r"^\s*(HPG_GROUP_NAME|USER)\s*=\s*(.*)$", line)
@@ -70,7 +72,7 @@ def load_paths(config_file: str | Path | None = None) -> dict[str, Path]:
                 env_values[match.group(1)] = _scalar(match.group(2))
 
     if not values.get("base_dir"):
-        raise ValueError("config.yml must define paths.base_dir")
+        raise ValueError(f"{config.name} must define paths.base_dir")
     paths: dict[str, Path] = {}
 
     def expand(key: str, text: str) -> str:
@@ -79,7 +81,7 @@ def load_paths(config_file: str | Path | None = None) -> dict[str, Path]:
             if name in ENV_VARIABLES:
                 value = env_values.get(name) or os.environ.get(name, "")
                 if not value or value.startswith("your_"):
-                    raise ValueError(f"Set {name} in .env before resolving config.yml paths")
+                    raise ValueError(f"Set {name} in .env before resolving {config.name}")
                 if not re.fullmatch(r"[A-Za-z0-9_.-]+", value):
                     raise ValueError(f"Invalid characters in {name}")
                 return value
@@ -94,12 +96,12 @@ def load_paths(config_file: str | Path | None = None) -> dict[str, Path]:
             raise ValueError(f"paths.{key} is empty")
         path = Path(expand(key, raw))
         if not path.is_absolute():
-            path = (config.parent if key == "base_dir" else paths["base_dir"]) / path
+            path = (repo_dir if key == "base_dir" else paths["base_dir"]) / path
         paths[key] = path.resolve()
 
     missing = [key for key in REQUIRED_KEYS if key not in paths]
     if missing:
-        raise ValueError(f"config.yml must define paths.{', paths.'.join(missing)}")
+        raise ValueError(f"{config.name} must define paths.{', paths.'.join(missing)}")
     return paths
 
 
@@ -114,7 +116,7 @@ def main() -> None:
         parser.exit(1, f"{error}\n")
     unknown = [key for key in args.keys if key not in paths]
     if unknown:
-        parser.exit(2, f"Unknown config.yml paths: {unknown}; known: {sorted(paths)}\n")
+        parser.exit(2, f"Unknown {args.config_file.name} paths: {unknown}; known: {sorted(paths)}\n")
     for key in args.keys:
         print(paths[key])
 

@@ -21,7 +21,7 @@ temporal_split     by MIMIC's anchor_year_group, the only date information not s
                    patient: earlier years train, later years test. A robustness check only;
                    the groups are coarse and 2020-2022 includes COVID (see literature/models.md)
 
-Outputs (directories from config.yml; reads variables_dir and cleaned_dir)
+Outputs (directories from config/paths.yml; reads variables_dir and cleaned_dir)
 -------
 cohorts_dir/analysis_table.parquet   the p06 table plus the cohort and split columns
 cohorts_dir/column_dictionary.csv    p06's dictionary plus the new columns
@@ -238,7 +238,7 @@ def p07_build_cohorts(overwrite: bool = False) -> None:
     """ Build every p07 output, skipped when built from the same inputs.
     `overwrite=True` deletes all previous p07 outputs first. """
 
-    # --- Paths (every directory comes from config.yml) ---
+    # --- Paths (every directory comes from config/paths.yml) ---
     all_paths: dict[str, Path] = load_paths()
     variables_dir: Path = all_paths["variables_dir"]
     cleaned_dir: Path = all_paths["cleaned_dir"]

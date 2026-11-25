@@ -4,7 +4,7 @@ set -euo pipefail
 # Download the pinned MIMIC-IV release. Each runner needs its own PhysioNet access.
 script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 repo_dir="$(cd -- "$script_dir/.." && pwd)"
-config_file="$repo_dir/config.yml"
+config_file="$repo_dir/config/paths.yml"
 source "$script_dir/pipeline_common.sh"
 pipeline_parse_args "$@"
 
@@ -13,7 +13,7 @@ for command in wget python3; do
 done
 
 mapfile -t paths < <(pipeline_paths "$config_file")
-[[ "${#paths[@]}" -eq 4 ]] || { echo "Invalid config.yml paths" >&2; exit 1; }
+[[ "${#paths[@]}" -eq 4 ]] || { echo "Invalid config/paths.yml paths" >&2; exit 1; }
 status_dir="${paths[0]}"
 raw_dir="${paths[2]}"
 pipeline_begin p01 || exit 0

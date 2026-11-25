@@ -32,7 +32,7 @@ Each timed value has a `<column>_minutes_before_abg` column. Nothing is imputed.
 Booleans are 0/1 integers. Every column is described (role, source, window, evidence) in
 column_dictionary.csv; `role` is one of id, metadata, outcome, bedside, from_abg.
 
-Outputs (directories from config.yml; reads cleaned_dir)
+Outputs (directories from config/paths.yml; reads cleaned_dir)
 -------
 variables_dir/all_variables.parquet, column_dictionary.csv, run_settings.json
 variables_summary_dir/all_variables_summary.xlsx (with the column dictionary as a sheet),
@@ -501,7 +501,7 @@ def p06_generate_variables_outcomes(overwrite: bool = False) -> None:
     built from the same inputs; the summary is skipped when its workbook exists, and is
     rebuilt whenever the table is. `overwrite=True` deletes all previous p06 outputs. """
 
-    # --- Paths (every directory comes from config.yml) ---
+    # --- Paths (every directory comes from config/paths.yml) ---
     all_paths: dict[str, Path] = load_paths()
     cleaned_dir: Path = all_paths["cleaned_dir"]
     out_dir: Path = all_paths["variables_dir"]

@@ -26,7 +26,7 @@ Cohorts (from p07, race known): primary (every pair, SpO2 <= 10 min); sensitivit
 cohort and all pairs (<= 30 min). Missing covariates: complete cases; the primary cohort is
 also fit with missing-value indicators (Wong2021) as a sensitivity analysis.
 
-Outputs (association_dir from config.yml; reads cohorts_dir and cleaned_dir)
+Outputs (association_dir from config/paths.yml; reads cohorts_dir and cleaned_dir)
 -------
 covariates.csv, bland_altman.csv, bland_altman.png, hidden_hypoxemia_rates.csv,
 coefficients.csv, residual_spread_by_race.csv, covid_check.csv, run_settings.json
@@ -349,7 +349,7 @@ def p08_error_association(overwrite: bool = False) -> None:
     """ Run every Aim 1 analysis, skipped when run on the same inputs.
     `overwrite=True` deletes all previous p08 outputs first. """
 
-    # --- Paths (every directory comes from config.yml) ---
+    # --- Paths (every directory comes from config/paths.yml) ---
     all_paths: dict[str, Path] = load_paths()
     cohorts_dir: Path = all_paths["cohorts_dir"]
     cleaned_dir: Path = all_paths["cleaned_dir"]

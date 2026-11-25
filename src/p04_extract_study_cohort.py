@@ -9,7 +9,7 @@ Steps
 -----
 1. Create a cohort file with one row per patient
 
-All directories (blood_gas_dir, blood_gas_metrics_dir, ...) are defined in config.yml.
+All directories (blood_gas_dir, blood_gas_metrics_dir, ...) are defined in config/paths.yml.
 
 2. Write one file per study table to blood_gas_dir, filtered to cohort patients:
    - per-patient tables (PATIENT_TABLES): patients, encounters, icustays, diagnoses
@@ -525,7 +525,7 @@ def p04_extract_study_cohort(overwrite: bool = False) -> None:
     config/study_variables.yml raise instead of being reused. `overwrite=True` deletes
     every previous p04 output and rebuilds all three steps."""
 
-    all_paths: dict[str, Path] = load_paths()  # every directory comes from config.yml
+    all_paths: dict[str, Path] = load_paths()  # every directory comes from config/paths.yml
     data_dir: Path = all_paths["curated_dir"]
     cohort_fp: Path = all_paths["lookup_dir"] / "blood_gas_cohort.parquet"
     cache_dir: Path = all_paths["cohort_cache_dir"]
@@ -535,7 +535,7 @@ def p04_extract_study_cohort(overwrite: bool = False) -> None:
     summary_dir: Path = all_paths["blood_gas_summary_dir"]
 
     # --- 0. Previous Outputs ---
-    # Only p04's own outputs: blood_gas_dir also holds later steps' folders (see config.yml)
+    # Only p04's own outputs: blood_gas_dir also holds later steps' folders (see config/paths.yml)
     study_outputs: list[Path] = [*(blood_gas_dir / f"{table}.parquet" for table in STUDY_SOURCE_TABLES),
                                  metrics_dir, summary_dir]
     previous: list[Path] = [path for path in (cohort_fp, cache_dir, *study_outputs) if path.exists()]

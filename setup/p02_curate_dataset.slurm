@@ -13,7 +13,7 @@ set -euo pipefail
 # this script runs, using your default account or --account on the sbatch command.
 repo_dir="${SLURM_SUBMIT_DIR:?Submit from the repository root}"
 script_dir="$repo_dir/setup"
-[[ -f "$repo_dir/config.yml" && -f "$script_dir/pipeline_common.sh" ]] || {
+[[ -f "$repo_dir/config/paths.yml" && -f "$script_dir/pipeline_common.sh" ]] || {
   echo "Submit from the repository root: sbatch setup/p02_curate_dataset.slurm" >&2
   exit 1
 }
@@ -21,9 +21,9 @@ source "$script_dir/pipeline_common.sh"
 pipeline_parse_args "$@"
 
 # Read the same configured paths used by the setup and download steps.
-command -v python3 >/dev/null || { echo "python3 is required to read config.yml" >&2; exit 1; }
-mapfile -t paths < <(pipeline_paths "$repo_dir/config.yml")
-[[ "${#paths[@]}" -eq 4 ]] || { echo "Invalid config.yml paths" >&2; exit 1; }
+command -v python3 >/dev/null || { echo "python3 is required to read config/paths.yml" >&2; exit 1; }
+mapfile -t paths < <(pipeline_paths "$repo_dir/config/paths.yml")
+[[ "${#paths[@]}" -eq 4 ]] || { echo "Invalid config/paths.yml paths" >&2; exit 1; }
 status_dir="${paths[0]}"
 env_dir="${paths[1]}"
 curated_dir="${paths[3]}"

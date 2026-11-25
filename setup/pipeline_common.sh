@@ -3,7 +3,8 @@
 pipeline_paths() {
   local config_file="$1"
   local repo_dir
-  repo_dir="$(cd -- "$(dirname -- "$config_file")" && pwd)"
+  # config/paths.yml lives one level below the repository root
+  repo_dir="$(cd -- "$(dirname -- "$config_file")/.." && pwd)"
   python3 "$repo_dir/src/project_config.py" "$config_file" \
     status_dir env_dir raw_dir curated_dir
 }
