@@ -4,8 +4,8 @@
 #SBATCH --cpus-per-task=4
 #SBATCH --mem=32G
 #SBATCH --time=08:00:00
-#SBATCH --output=logs/p08_association_%j.out
-#SBATCH --error=logs/p08_association_%j.err
+#SBATCH --output=logs/p08_%j.out
+#SBATCH --error=logs/p08_%j.err
 
 set -euo pipefail
 

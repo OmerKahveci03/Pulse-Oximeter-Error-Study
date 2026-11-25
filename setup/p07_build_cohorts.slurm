@@ -4,8 +4,8 @@
 #SBATCH --cpus-per-task=4
 #SBATCH --mem=16G
 #SBATCH --time=02:00:00
-#SBATCH --output=logs/p07_cohorts_%j.out
-#SBATCH --error=logs/p07_cohorts_%j.err
+#SBATCH --output=logs/p07_%j.out
+#SBATCH --error=logs/p07_%j.err
 
 set -euo pipefail
 

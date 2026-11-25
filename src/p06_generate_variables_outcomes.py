@@ -17,16 +17,18 @@ hospital_expire_flag (in-hospital death; Wong2021) as a secondary outcome.
 
 Variables
 ---------
-Built from config/study_variables.yml, timed against the ABG draw, looking back only and
-within the same hospital admission, by each variable's window:
-- before_minutes: most recent value at most N minutes before the ABG
+Built from config/study_variables.yml, timed against the ABG draw, within the same hospital
+admission. Nothing recorded at or after the ABG is used: a value charted in the same
+minute (e.g. a lab drawn with the ABG) was not yet known when the ABG was drawn.
+- before_minutes: latest value strictly before the ABG, at most N minutes before
 - same_specimen:  the value measured on the SaO2's own specimen. These are known only
   once the ABG is drawn (pO2 nearly determines SaO2), so they are role `from_abg`:
   usable for association (Aim 1), never as predictors (Aim 2). Each also gets a
   `prev_<variable>` column: the latest value strictly before the ABG (capped at
   before_minutes when the variable has one), which is available at the bedside.
-- active_at_abg:  1 if an interval (infusion, ventilation) is running at the ABG, else 0
-- same_admission: latest value before the ABG in the admission, else the first after
+- active_at_abg:  1 if an interval (infusion, ventilation) started before the ABG and had
+  not ended, else 0
+- same_admission: latest value strictly before the ABG anywhere in the admission
 Each timed value has a `<column>_minutes_before_abg` column. Nothing is imputed.
 
 Booleans are 0/1 integers. Every column is described (role, source, window, evidence) in
@@ -93,12 +95,10 @@ def _asof(pairs: pd.DataFrame,
           time: str,
           value: str,
           by: list[str],
-          direction: str = "backward",
-          max_minutes: float | None = None,
-          allow_exact: bool = True) -> pd.DataFrame:
-    """ For every pair, the `value` of the nearest event in `direction` from the ABG time,
-    matching on `by` (e.g. the same admission). Returns the columns `value` and `time`,
-    aligned with `pairs`; pairs without a match get missing values. """
+          max_minutes: float | None = None) -> pd.DataFrame:
+    """ For every pair, the `value` of the latest event STRICTLY BEFORE the ABG time (never
+    at or after it), matching on `by` (e.g. the same admission). Returns the columns
+    `value` and `time`, aligned with `pairs`; pairs without a match get missing values. """
 
     # -- Pairs and events that can be matched at all (no missing keys or times) --
     left = pairs.loc[pairs[by].notna().all(axis=1), [*by, "abg_time"]]\
@@ -113,8 +113,8 @@ def _asof(pairs: pd.DataFrame,
                             left_on="abg_time",
                             right_on=time,
                             by=by,
-                            direction=direction,
-                            allow_exact_matches=allow_exact,
+                            direction="backward",
+                            allow_exact_matches=False,
                             tolerance=tolerance)
 
     # -- Back to the pairs' row order (reset_index kept the original index in "index") --
@@ -190,7 +190,7 @@ def add_previous_abg(pairs: pd.DataFrame, sao2: pd.DataFrame, d: Dictionary) -> 
 
     # --- Previous SaO2: any earlier arterial blood gas in the admission ---
     abg = sao2.rename(columns={"charttime": "prev_abg_time", "valuenum": "prev_sao2"})
-    previous = _asof(pairs, abg, "prev_abg_time", "prev_sao2", ADMISSION, allow_exact=False)
+    previous = _asof(pairs, abg, "prev_abg_time", "prev_sao2", ADMISSION)
 
     pairs["prev_sao2"] = previous["prev_sao2"]
     pairs["prev_sao2_minutes_before_abg"] = _minutes(pairs["abg_time"], previous["prev_abg_time"])
@@ -199,17 +199,20 @@ def add_previous_abg(pairs: pd.DataFrame, sao2: pd.DataFrame, d: Dictionary) -> 
           "sao2", "strictly before the ABG, same admission", "Valbuena2022")
     d.add("prev_sao2_minutes_before_abg", "metadata", "Minutes between the previous and this ABG")
 
-    # --- Previous pair: the pairs are sorted by time within each admission ---
-    grouped = pairs.groupby(ADMISSION, dropna=False, sort=False)
+    # --- Previous pair: the latest pair of the admission strictly before this ABG ---
+    # (two ABGs can share a timestamp; the other one is simultaneous, not previous)
+    earlier = pairs.rename(columns={"abg_time": "prev_pair_time"})
+    prev_error = _asof(pairs, earlier, "prev_pair_time", "error", ADMISSION)
+    prev_hidden = _asof(pairs, earlier, "prev_pair_time", "hidden_hypoxemia", ADMISSION)
 
-    pairs["prev_error"] = grouped["error"].shift(1)
-    pairs["prev_hidden_hypoxemia"] = grouped["hidden_hypoxemia"].shift(1).astype("Int8")
-    pairs["prev_pair_minutes_before_abg"] = _minutes(pairs["abg_time"], grouped["abg_time"].shift(1))
+    pairs["prev_error"] = prev_error["error"]
+    pairs["prev_hidden_hypoxemia"] = prev_hidden["hidden_hypoxemia"].astype("Int8")
+    pairs["prev_pair_minutes_before_abg"] = _minutes(pairs["abg_time"], prev_error["prev_pair_time"])
 
     d.add("prev_error", "bedside", "SpO2 - SaO2 of the previous pair in the admission",
-          "pairs", "previous pair, same admission", "Valbuena2022")
+          "pairs", "previous pair strictly before the ABG, same admission", "Valbuena2022")
     d.add("prev_hidden_hypoxemia", "bedside", "Hidden hypoxemia (0/1) at the previous pair in the admission",
-          "pairs", "previous pair, same admission", "Valbuena2022")
+          "pairs", "previous pair strictly before the ABG, same admission", "Valbuena2022")
     d.add("prev_pair_minutes_before_abg", "metadata", "Minutes between the previous pair's ABG and this ABG")
 
 
@@ -275,14 +278,14 @@ def add_event_variables(pairs: pd.DataFrame, cleaned_dir: Path, d: Dictionary) -
                 pairs[variable.name] = active_at_abg(pairs, rows)
                 d.add(variable.name, "bedside",
                       f"1 if {variable.name.replace('_', ' ')} is running at the ABG, else 0",
-                      table, "starttime <= ABG <= endtime, same admission", ", ".join(variable.evidence))
+                      table, "starttime < ABG <= endtime, same admission", ", ".join(variable.evidence))
 
             # Any vasopressor at all (Sato2025 used a single yes/no)
             if table == "vasopressors":
                 names = [variable.name for variable in event_table.variables]
                 pairs["any_vasopressor"] = _flag(pairs[names].eq(1).any(axis=1))
                 d.add("any_vasopressor", "bedside", "1 if any vasopressor is running at the ABG, else 0",
-                      table, "starttime <= ABG <= endtime, same admission", "Sato2025")
+                      table, "starttime < ABG <= endtime, same admission", "Sato2025")
             continue
 
         # --- Measurement tables (vitals, labs): a value per pair, by window ---
@@ -303,19 +306,15 @@ def add_event_variables(pairs: pd.DataFrame, cleaned_dir: Path, d: Dictionary) -
                 d.add(variable.name, "from_abg", f"{variable.name} measured on the SaO2's own specimen",
                       table, "same specimen", evidence)
 
-                _add_latest(pairs, rows, f"prev_{variable.name}", window.get("before_minutes"), d, table, evidence,
-                            allow_exact=False,
-                            description=f"latest {variable.name} strictly before the ABG")
+                _add_latest(pairs, rows, f"prev_{variable.name}", window.get("before_minutes"), d, table, evidence)
 
             # -- At most N minutes before the ABG --
             elif "before_minutes" in window:
                 _add_latest(pairs, rows, variable.name, window["before_minutes"], d, table, evidence)
 
-            # -- Anywhere in the admission (slow-changing, e.g. weight) --
+            # -- Anywhere earlier in the admission (slow-changing, e.g. weight) --
             elif window.get("same_admission"):
-                _add_latest(pairs, rows, variable.name, None, d, table, evidence,
-                            fall_forward=True,
-                            description=f"latest {variable.name} before the ABG in the admission, else the first after")
+                _add_latest(pairs, rows, variable.name, None, d, table, evidence)
 
             else:
                 raise ValueError(f"{table}.{variable.name}: unsupported window {window}")
@@ -335,44 +334,23 @@ def _add_latest(pairs: pd.DataFrame,
                 max_minutes: float | None,
                 d: Dictionary,
                 table: str,
-                evidence: str,
-                allow_exact: bool = True,
-                fall_forward: bool = False,
-                description: str | None = None) -> None:
-    """ Add `column` (the latest value before the ABG in the admission) and
-    `<column>_minutes_before_abg`. `allow_exact=False` excludes values at the ABG time
-    itself; `fall_forward=True` uses the first value after the ABG when none is before. """
+                evidence: str) -> None:
+    """ Add `column`, the latest value strictly before the ABG in the admission (at most
+    `max_minutes` before, when given), and `<column>_minutes_before_abg`. """
 
-    # --- Latest value at (or strictly) before the ABG, within max_minutes ---
-    latest = _asof(pairs, rows, "charttime", "valuenum", ADMISSION,
-                   max_minutes=max_minutes,
-                   allow_exact=allow_exact)
-
-    # --- Optionally fall back to the first value after the ABG ---
-    if fall_forward:
-        missing = latest["valuenum"].isna()
-        latest.loc[missing] = _asof(pairs.loc[missing], rows, "charttime", "valuenum", ADMISSION,
-                                    direction="forward")
-
+    latest = _asof(pairs, rows, "charttime", "valuenum", ADMISSION, max_minutes=max_minutes)
     pairs[column] = latest["valuenum"]
     pairs[f"{column}_minutes_before_abg"] = _minutes(pairs["abg_time"], latest["charttime"])
 
-    # --- Describe the window in the dictionary ---
     limit = "" if max_minutes is None else f", at most {max_minutes:g} min"
-    if fall_forward:
-        window = "same admission; latest before the ABG, else first after"
-    elif allow_exact:
-        window = f"at or before the ABG{limit}, same admission"
-    else:
-        window = f"strictly before the ABG{limit}, same admission"
-
-    d.add(column, "bedside", description or f"latest {column} {window}", table, window, evidence)
-    d.add(f"{column}_minutes_before_abg", "metadata",
-          f"Minutes from {column} to the ABG" + (" (negative = after the ABG)" if fall_forward else ""))
+    window = f"strictly before the ABG{limit}, same admission"
+    d.add(column, "bedside", f"latest {column} {window}", table, window, evidence)
+    d.add(f"{column}_minutes_before_abg", "metadata", f"Minutes from {column} to the ABG")
 
 
 def active_at_abg(pairs: pd.DataFrame, intervals: pd.DataFrame) -> pd.Series:
-    """ 0/1 per pair: is any interval of the same admission running at the ABG time? """
+    """ 0/1 per pair: is any interval of the same admission running at the ABG time? It must
+    have started strictly before the ABG (one starting at the ABG is a response to it). """
 
     # Every pair joined to every interval of its admission
     left = pairs.loc[pairs[ADMISSION].notna().all(axis=1), [*ADMISSION, "abg_time"]].reset_index()
@@ -380,7 +358,7 @@ def active_at_abg(pairs: pd.DataFrame, intervals: pd.DataFrame) -> pd.Series:
                         on=ADMISSION, how="inner")
 
     # Pairs whose ABG falls inside at least one interval
-    inside = joined["starttime"].le(joined["abg_time"]) & joined["endtime"].ge(joined["abg_time"])
+    inside = joined["starttime"].lt(joined["abg_time"]) & joined["endtime"].ge(joined["abg_time"])
     running = joined.loc[inside, "index"].unique()
     return _flag(pd.Series(pairs.index.isin(running), index=pairs.index))
 

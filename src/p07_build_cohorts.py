@@ -14,7 +14,9 @@ race_known         race_group is not "Unknown". Required for every comparison be
 COVID-19
 --------
 covid_admission    1 if the admission has a COVID-19 diagnosis (ICD-10 U07.1). About 2% of
-                   patients but over a quarter of hidden hypoxemia cases (Fawzy2022)
+                   patients but over a quarter of hidden hypoxemia cases (Fawzy2022).
+                   Diagnosis codes are assigned at discharge, after the ABG, so its role is
+                   `after_abg`: an Aim 1 covariate and a split stratum, never an Aim 2 predictor
 
 Splits (one per patient, so no patient's pairs fall on both sides)
 ------
@@ -113,14 +115,14 @@ def add_cohort_flags(table: pd.DataFrame, d: Dictionary) -> None:
 
 def add_covid_flag(table: pd.DataFrame, diagnoses: pd.DataFrame, d: Dictionary) -> None:
     """ 1 for pairs whose admission has a COVID-19 diagnosis (ICD-10 U07.1), else 0.
-    Diagnosis codes are assigned at discharge; the flag stands in for COVID-19 status, which
-    is known from testing during the admission. """
+    Diagnosis codes are assigned at discharge, after the ABG (role `after_abg`). """
     is_covid = diagnoses["icd_version"].astype("string").str.strip().eq("10") & \
         diagnoses["icd_code"].astype("string").str.strip().str.upper().str.startswith(COVID_ICD10)
     covid_admissions = set(diagnoses.loc[is_covid, "hadm_id"].astype("string"))
 
     table["covid_admission"] = _flag(table["hadm_id"].astype("string").isin(covid_admissions))
-    d.add("covid_admission", "bedside", "1 if the admission has a COVID-19 diagnosis (ICD-10 U07.1), else 0",
+    d.add("covid_admission", "after_abg",
+          "1 if the admission has a COVID-19 diagnosis (ICD-10 U07.1), else 0; coded at discharge",
           "diagnoses", "admission", "Fawzy2022")
 
 
@@ -221,7 +223,7 @@ def build_table_one(table: pd.DataFrame, dictionary: pd.DataFrame) -> pd.DataFra
     # --- Variables to describe ---
     roles = dictionary.set_index("column")["role"]
     described = [column for column in table.columns
-                 if roles[column] in ("outcome", "bedside", "from_abg")
+                 if roles[column] in ("outcome", "bedside", "from_abg", "after_abg")
                  and column not in TABLE_ONE_EXCLUDED
                  and not column.startswith("prev_")]
     binary = [column for column in described if str(table[column].dtype) == "Int8"]  # p06 writes 0/1 flags as Int8

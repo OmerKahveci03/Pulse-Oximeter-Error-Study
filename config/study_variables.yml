@@ -17,12 +17,13 @@
 #   variables.<name>:
 #     labels:     d_items / d_labitems labels (matched case-insensitively, whitespace collapsed)
 #     categories: optional; restricts matches to these dictionary categories
-#     window:     timing relative to the ABG draw (SaO2 charttime), looking back only:
-#                   before_minutes: N    most recent value at most N minutes before the ABG
+#     window:     timing relative to the ABG draw (SaO2 charttime), strictly before it (never
+#                 at or after the ABG):
+#                   before_minutes: N    latest value at most N minutes before the ABG
 #                   same_specimen: true  same ABG specimen_id as the SaO2 (labevents only);
 #                                        may be combined with before_minutes as a fallback
-#                   active_at_abg: true  interval running at the ABG (starttime <= ABG <= endtime)
-#                   same_admission: true any value in the same hospital admission
+#                   active_at_abg: true  interval running at the ABG (starttime < ABG <= endtime)
+#                   same_admission: true latest value earlier in the same hospital admission
 #     evidence:   keys in literature/papers.md
 #     confidence: sourced          - window taken from a paper whose methods were read in full
 #                 sourced_summary  - from a search summary; confirm in the full text before citing

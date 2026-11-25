@@ -21,8 +21,20 @@ Uses `wget` to pull MIMIC IV 3.1 data. Will prompt you for your password.
 ./setup/p01_download.sh
 ```
 
+### Running several steps at once
+`run_pipeline.sh` submits a range of the Slurm steps (p02 onward) as chained jobs: each
+starts only after the previous one succeeds, and a failed step cancels the ones after it.
+Without options it runs every step; a step that already completed is skipped unless
+`--overwrite` is given.
+
+```bash
+./setup/run_pipeline.sh                              # every step
+./setup/run_pipeline.sh --start p06 --overwrite      # rebuild p06 through the last step
+./setup/run_pipeline.sh --start p04 --stop p05       # only p04 and p05
+```
+
 ### Step 2:
-Submit the Slurm job from the repository root using `p02_submit_curate_dataset.sh`. It reads `HPG_GROUP_NAME` from `.env` and passes that group as the Slurm account and QOS. The job requests 4 CPUs, 64 GB, and 24 hours. If the investment QOS rejects the request for a group CPU or memory limit, the submit script retries on the group's burst QOS. Burst jobs can wait longer to start. Logs are written to `logs/p02_curate_<job-id>.out` and `.err`.
+Submit the Slurm job from the repository root using `p02_submit_curate_dataset.sh`. It reads `HPG_GROUP_NAME` from `.env` and passes that group as the Slurm account and QOS. The job requests 4 CPUs, 64 GB, and 24 hours. If the investment QOS rejects the request for a group CPU or memory limit, the submit script retries on the group's burst QOS. Burst jobs can wait longer to start. Logs are written to `logs/p02_<job-id>.out` and `.err` (every step: `logs/<step>_<job-id>`).
 
 ```bash
 ./setup/p02_submit_curate_dataset.sh

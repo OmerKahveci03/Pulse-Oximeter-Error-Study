@@ -26,9 +26,11 @@ category.
    SpO2 is already matched to the ABG, so every covariate is timed against the ABG.
    *Basis:* `[Wong2021]` times SOFA "at the time of ABG measurement"; `[Matos2024]` times all
    covariates from the ABG.
-2. **Look back only: use values at or before the ABG.** A value recorded after the draw can
-   reflect treatment changed in response to the result, the same reason SpO2 is taken
-   before the ABG. *Basis:* `[Matos2024]` uses the most recent value before the ABG;
+2. **Look back only: use values strictly before the ABG (decided 2026-11-25).** A value
+   recorded after the draw can reflect treatment changed in response to the result, the same
+   reason SpO2 is taken before the ABG. A value charted in the same minute (e.g. a lab drawn
+   with the ABG) was not yet known either, nor is a discharge diagnosis code (so the COVID-19
+   flag is an Aim 1 covariate only). The SpO2 itself may share the ABG's minute. *Basis:* `[Matos2024]` uses the most recent value before the ABG;
    `[Wong2021]` takes baseline labs "before the ABG measurement". `[Sato2025]` says only
    "within N minutes of the SaO2 reading", with no direction.
 3. **Take the most recent value in the window, and keep its time gap.** Saving the gap
@@ -59,7 +61,7 @@ category.
 | FiO2 | Most recent setting ≤ 4 h | No paper found. Settings stay in effect until changed, but a stale value may not reflect current support. `[Gottlieb2022]` studied oxygen delivery, not covariate timing | Reasoned |
 | Vasopressors (any; each drug) | **Running at the ABG time**: `starttime ≤ ABG ≤ endtime` | `[Sato2025]` uses vasopressor yes/no but doesn't state timing. An infusion interval is either active at the draw or not | Reasoned |
 | Invasive / non-invasive ventilation | **Interval active at the ABG time** | `[Sato2025]` uses invasive ventilation yes/no, timing not stated | Reasoned |
-| Weight, height (BMI) | Any value in the same admission; the admission weight is recorded once | `[Sato2025]` uses BMI with no timing stated. Changes slowly | Reasoned |
+| Weight, height (BMI) | Latest value earlier in the same admission; the admission weight is recorded once | `[Sato2025]` uses BMI with no timing stated. Changes slowly | Reasoned |
 | Age, sex, race | Fixed per patient (age from `anchor_age` at the ABG year) | — | — |
 | SOFA (not yet extracted) | At the time of the ABG | `[Wong2021]`: "compared at the time of ABG measurement by ... organ failure scores (SOFA, RSOFA, CVSOFA)" | Sourced |
 
