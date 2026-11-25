@@ -34,8 +34,6 @@ cohorts_dir/run_settings.json
 from __future__ import annotations
 
 import argparse
-import hashlib
-import json
 from pathlib import Path
 
 import numpy as np
@@ -44,8 +42,9 @@ import pandas as pd
 from consts import pid
 from data_utilities.Analysis.table_one import table_one
 from data_utilities.FileHandling.io import load_df, write_df
-from p04_extract_study_cohort import TIMEDIFF_MINS, _delete
+from p04_extract_study_cohort import TIMEDIFF_MINS
 from p06_generate_variables_outcomes import ADMISSION, Dictionary, _flag
+from pipeline_utils import delete, fingerprint, is_current, save_fingerprint
 from project_config import load_paths
 
 
@@ -235,14 +234,6 @@ def build_cohorts(table: pd.DataFrame,
             "table_one.csv": build_table_one(table, full_dictionary)}
 
 
-def _fingerprint(variables_dir: Path, cleaned_dir: Path) -> dict[str, object]:
-    """ p07's code and its inputs; a change in any of them rebuilds the outputs. """
-    inputs = [variables_dir / "all_variables.parquet", variables_dir / "column_dictionary.csv",
-              cleaned_dir / "patients.parquet"]
-    return {"p07_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
-            "inputs": {path.name: [path.stat().st_size, path.stat().st_mtime_ns] for path in inputs}}
-
-
 def p07_build_cohorts(overwrite: bool = False) -> None:
     """ Build every p07 output, skipped when built from the same inputs.
     `overwrite=True` deletes all previous p07 outputs first. """
@@ -255,17 +246,18 @@ def p07_build_cohorts(overwrite: bool = False) -> None:
     settings_fp: Path = out_dir / "run_settings.json"
 
     if overwrite and out_dir.exists():
-        _delete(out_dir)
+        delete(out_dir)
 
-    # --- Skip when built from the same inputs ---
-    fingerprint = _fingerprint(variables_dir, cleaned_dir)
-    saved = json.loads(settings_fp.read_text(encoding="utf-8")) if settings_fp.exists() else None
-    if saved == fingerprint:
+    # --- Skip when built from the same code and inputs ---
+    current = fingerprint(hashed=[Path(__file__)],
+                          inputs=[variables_dir / "all_variables.parquet", variables_dir / "column_dictionary.csv",
+                                  cleaned_dir / "patients.parquet"])
+    if is_current(settings_fp, current):
         print(f"Cohorts skipped, current: {out_dir}", flush=True)
         return
     if out_dir.exists():
         print("Rebuilding: p07's code or its inputs changed", flush=True)
-        _delete(out_dir)
+        delete(out_dir)
 
     # --- Build ---
     outputs = build_cohorts(table=load_df(files=str(variables_dir / "all_variables.parquet")),
@@ -277,7 +269,7 @@ def p07_build_cohorts(overwrite: bool = False) -> None:
     out_dir.mkdir(parents=True, exist_ok=True)
     for name, frame in outputs.items():
         write_df(df=frame, write_fp=str(out_dir / name))
-    settings_fp.write_text(json.dumps(fingerprint, indent=2), encoding="utf-8")
+    save_fingerprint(settings_fp, current)
 
     # --- Report ---
     table = outputs["analysis_table.parquet"]

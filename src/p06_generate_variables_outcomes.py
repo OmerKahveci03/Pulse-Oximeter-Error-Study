@@ -42,8 +42,6 @@ variables_summary_dir/visuals/<column>.png
 from __future__ import annotations
 
 import argparse
-import hashlib
-import json
 import re
 from pathlib import Path
 
@@ -57,7 +55,8 @@ from data_utilities.Analysis.summarize_dataset import write_dataset_summary
 from data_utilities.Analysis.summarize_df import summarize_df
 from data_utilities.Analysis.visualize_df import iter_visualizations
 from data_utilities.FileHandling.io import load_df, write_df
-from p04_extract_study_cohort import EVENT_TABLES, STUDY_VARIABLES_FP, TIMEDIFF_MINS, _delete
+from p04_extract_study_cohort import EVENT_TABLES, STUDY_VARIABLES_FP, TIMEDIFF_MINS
+from pipeline_utils import delete, fingerprint, is_current, save_fingerprint
 from project_config import load_paths
 
 
@@ -466,7 +465,7 @@ def summarize_variables(table_fp: Path, dictionary_fp: Path, summary_dir: Path) 
         print(f"Summary skipped, exists: {workbook_fp}", flush=True)
         return
     if summary_dir.exists():
-        _delete(summary_dir)  # partial output of an interrupted run
+        delete(summary_dir)  # partial output of an interrupted run
 
     # --- Load the table and type its columns ---
     print("Summarizing all_variables", flush=True)
@@ -492,14 +491,9 @@ def _fingerprint(cleaned_dir: Path) -> dict[str, object]:
     """ p06's code, the variable config, the pairing window, and the cleaned tables used;
     a change in any of them rebuilds the table. """
     tables = ["patients", "encounters", "spo2", "sao2", *EVENT_TABLES]
-    return {
-        "p06_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
-        "study_variables_sha256": hashlib.sha256(STUDY_VARIABLES_FP.read_bytes()).hexdigest(),
-        "TIMEDIFF_MINS": TIMEDIFF_MINS,
-        "cleaned_tables": {table: [(cleaned_dir / f"{table}.parquet").stat().st_size,
-                                   (cleaned_dir / f"{table}.parquet").stat().st_mtime_ns]
-                           for table in tables},
-    }
+    return fingerprint(hashed=[Path(__file__), STUDY_VARIABLES_FP],
+                       inputs=[cleaned_dir / f"{table}.parquet" for table in tables],
+                       TIMEDIFF_MINS=TIMEDIFF_MINS)
 
 
 def p06_generate_variables_outcomes(overwrite: bool = False) -> None:
@@ -520,16 +514,14 @@ def p06_generate_variables_outcomes(overwrite: bool = False) -> None:
     def delete_outputs() -> None:
         for path in (table_fp, dictionary_fp, settings_fp, summary_dir):
             if path.exists():
-                _delete(path)
+                delete(path)
 
     if overwrite:
         delete_outputs()
 
     # --- 1. Analysis table (skipped when built from the same inputs) ---
-    fingerprint = _fingerprint(cleaned_dir)
-    saved = json.loads(settings_fp.read_text(encoding="utf-8")) if settings_fp.exists() else None
-
-    if saved == fingerprint and table_fp.exists() and dictionary_fp.exists():
+    current = _fingerprint(cleaned_dir)
+    if is_current(settings_fp, current) and table_fp.exists() and dictionary_fp.exists():
         print(f"Table skipped, current: {table_fp}", flush=True)
     else:
         if any(path.exists() for path in (table_fp, dictionary_fp, settings_fp, summary_dir)):
@@ -541,7 +533,7 @@ def p06_generate_variables_outcomes(overwrite: bool = False) -> None:
         out_dir.mkdir(parents=True, exist_ok=True)
         write_df(df=table, write_fp=str(table_fp))
         write_df(df=dictionary, write_fp=str(dictionary_fp))
-        settings_fp.write_text(json.dumps(fingerprint, indent=2), encoding="utf-8")  # last: marks completion
+        save_fingerprint(settings_fp, current)  # last: marks completion
 
         print(f"{len(table):,} pairs from {table[pid].nunique():,} patients and "
               f"{table['hadm_id'].nunique():,} admissions; hidden hypoxemia in "

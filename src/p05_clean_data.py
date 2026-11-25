@@ -34,8 +34,6 @@ from __future__ import annotations
 
 import argparse
 import functools
-import hashlib
-import json
 from pathlib import Path
 from typing import Callable
 
@@ -45,7 +43,8 @@ import pandas as pd
 from consts import pid
 from data_utilities.FileHandling.io import load_df, parse_datetimes, write_df
 from p03_analyze_data import load_analysis_types
-from p04_extract_study_cohort import STUDY_SOURCE_TABLES, _delete, summarize_study_data
+from p04_extract_study_cohort import STUDY_SOURCE_TABLES, summarize_study_data
+from pipeline_utils import delete, fingerprint, is_current, save_fingerprint
 from project_config import load_paths
 
 Change = dict[str, object]
@@ -469,14 +468,6 @@ def clean_table(table: str, raw: pd.DataFrame) -> tuple[pd.DataFrame, list[Chang
     return cleaned, [*changes, total]
 
 
-def _fingerprint(blood_gas_dir: Path) -> dict[str, object]:
-    """ p05's own code and p04's raw tables; a change in either re-runs the cleaning. """
-    return {"p05_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
-            "raw_tables": {table: [(blood_gas_dir / f"{table}.parquet").stat().st_size,
-                                   (blood_gas_dir / f"{table}.parquet").stat().st_mtime_ns]
-                           for table in STUDY_SOURCE_TABLES}}
-
-
 def p05_clean_data(overwrite: bool = False) -> None:
     """ Clean every study table (skipped when outputs are current) and summarize them
     (skipped per table when its summary exists). `overwrite=True` deletes all previous
@@ -497,7 +488,7 @@ def p05_clean_data(overwrite: bool = False) -> None:
     def delete_own_outputs() -> None:
         for path in own_outputs:
             if path.exists():
-                _delete(path)
+                delete(path)
 
     missing_raw: list[str] = [table for table in STUDY_SOURCE_TABLES
                               if not (blood_gas_dir / f"{table}.parquet").exists()]
@@ -506,11 +497,11 @@ def p05_clean_data(overwrite: bool = False) -> None:
     if overwrite:
         delete_own_outputs()
 
-    # --- 1. Clean ---
-    fingerprint: dict[str, object] = _fingerprint(blood_gas_dir)
-    saved: object = json.loads(settings_fp.read_text(encoding="utf-8")) if settings_fp.exists() else None
+    # --- 1. Clean (skipped when p05's code and p04's tables are unchanged) ---
+    current = fingerprint(hashed=[Path(__file__)],
+                          inputs=[blood_gas_dir / f"{table}.parquet" for table in STUDY_SOURCE_TABLES])
     outputs: list[Path] = [*(cleaned_dir / f"{table}.parquet" for table in STUDY_SOURCE_TABLES), changes_fp]
-    if saved == fingerprint and all(path.exists() for path in outputs):
+    if is_current(settings_fp, current) and all(path.exists() for path in outputs):
         print(f"Cleaning skipped, cleaned tables are current in {cleaned_dir}", flush=True)
     else:
         if any(path.exists() for path in own_outputs):
@@ -531,7 +522,7 @@ def p05_clean_data(overwrite: bool = False) -> None:
               flush=True)
         # Written last: their presence marks the cleaning as complete
         write_df(df=changes_df, write_fp=str(changes_fp))
-        settings_fp.write_text(json.dumps(fingerprint, indent=2), encoding="utf-8")
+        save_fingerprint(settings_fp, current)
 
     # --- 2. Summaries of the cleaned tables (skips tables already summarized) ---
     summarize_study_data(data_dir=data_dir, blood_gas_dir=cleaned_dir, output_dir=summary_dir)

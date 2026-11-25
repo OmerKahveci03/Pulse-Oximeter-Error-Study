@@ -18,6 +18,16 @@ Outcome: device error = SpO2 − SaO2 (continuous). Each patient contributes man
 | Mixed-effects logistic regression (GLMM) on hidden hypoxemia | **Add** | Links Aim 1 and Aim 2: association with the binary outcome, accounting for repeated pairs. Most papers report odds of occult hypoxemia (`[Mettler2024]`, `[Wong2021]`) |
 | Quantile regression | Optional (general method) | Hidden hypoxemia lives in the tail of the error distribution. Quantile regression shows whether a factor shifts the tail more than the mean |
 
+**As implemented in p08 (2026-11-25):**
+- Covariates: the published candidates missing in at most 30% of the primary cohort
+  (`[Mettler2024]`'s rule), which excludes lactate, albumin and bilirubin. pO2 is left out
+  because it nearly determines SaO2.
+- The mixed-effects logistic model is replaced by **GEE logistic regression**
+  (population-averaged odds ratios): statsmodels has no frequentist mixed logistic model.
+- The heteroscedastic mixed model is approximated by comparing the spread of the mixed
+  model's residuals across race groups (Brown–Forsythe test).
+- Primary analysis: complete cases. Sensitivity: missing-value indicators (`[Wong2021]`).
+
 ## Aim 2: predicting hidden hypoxemia (SpO2 ≥ 88% and SaO2 < 88%)
 
 | Model | Status | Why |

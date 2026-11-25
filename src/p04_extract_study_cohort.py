@@ -25,10 +25,7 @@ All directories (blood_gas_dir, blood_gas_metrics_dir, ...) are defined in confi
 from __future__ import annotations
 
 import argparse
-import hashlib
-import json
 import os
-import shutil
 import re
 from dataclasses import dataclass
 from pathlib import Path
@@ -43,6 +40,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
 from consts import pid
+from pipeline_utils import delete, fingerprint, is_current, save_fingerprint, saved_fingerprint
 from project_config import load_paths
 from data_utilities.FileHandling.io import get_files, load_df, write_df
 from data_utilities.Analysis.summarize_dataset import write_dataset_summary
@@ -514,17 +512,8 @@ def extract_batch_study_data(data_dir: Path,
 
 def _run_settings() -> dict[str, object]:
     """ Settings the cohort and study tables depend on; outputs built under other settings
-    are never reused. """
-    return {"TIMEDIFF_MINS": TIMEDIFF_MINS,
-            "study_variables_sha256": hashlib.sha256(STUDY_VARIABLES_FP.read_bytes()).hexdigest()}
-
-
-def _delete(path: Path) -> None:
-    print(f"Deleting {path}", flush=True)
-    if path.is_dir():
-        shutil.rmtree(path)
-    else:
-        path.unlink()
+    are never reused. p04's own code is left out on purpose: re-extracting takes hours. """
+    return fingerprint(hashed=[STUDY_VARIABLES_FP], TIMEDIFF_MINS=TIMEDIFF_MINS)
 
 
 def p04_extract_study_cohort(overwrite: bool = False) -> None:
@@ -550,17 +539,15 @@ def p04_extract_study_cohort(overwrite: bool = False) -> None:
     study_outputs: list[Path] = [*(blood_gas_dir / f"{table}.parquet" for table in STUDY_SOURCE_TABLES),
                                  metrics_dir, summary_dir]
     previous: list[Path] = [path for path in (cohort_fp, cache_dir, *study_outputs) if path.exists()]
+    settings: dict[str, object] = _run_settings()
     if overwrite:
         for path in previous:
-            _delete(path)
-    else:
-        settings: dict[str, object] = _run_settings()
-        saved: object = json.loads(settings_fp.read_text(encoding="utf-8")) if settings_fp.exists() else None
-        if previous and saved != settings:
-            raise ValueError("Existing p04 outputs were built with different settings "
-                             f"(saved {saved}, now {settings}); rerun with --overwrite to rebuild them")
-    cache_dir.mkdir(parents=True, exist_ok=True)
-    settings_fp.write_text(json.dumps(_run_settings(), indent=2), encoding="utf-8")
+            delete(path)
+    elif previous and not is_current(settings_fp, settings):
+        raise ValueError("Existing p04 outputs were built with different settings "
+                         f"(saved {saved_fingerprint(settings_fp)}, now {settings}); "
+                         "rerun with --overwrite to rebuild them")
+    save_fingerprint(settings_fp, settings)
 
     itemids: OxygenItemIDs | None = None
 
@@ -580,7 +567,7 @@ def p04_extract_study_cohort(overwrite: bool = False) -> None:
         # Everything downstream was built from the old cohort
         for path in study_outputs:
             if path.exists():
-                _delete(path)
+                delete(path)
         cohort = build_cohort(data_dir, cache_dir, cohort_fp, oxygen_itemids())
 
     # --- 2. Isolate Relevant Data (one file per study table) and Create Metrics ---
@@ -591,7 +578,7 @@ def p04_extract_study_cohort(overwrite: bool = False) -> None:
     else:
         # Summaries describe the old study tables
         if summary_dir.exists():
-            _delete(summary_dir)
+            delete(summary_dir)
         write_study_data(data_dir, blood_gas_dir, metrics_dir, cohort, oxygen_itemids())
 
     # --- 3. Data Quality Summary of the Study Data (skips tables already summarized) ---
@@ -718,7 +705,7 @@ def summarize_study_data(data_dir: Path, blood_gas_dir: Path, output_dir: Path) 
             print(f"Summary of {table} skipped, exists: {workbook_fp}", flush=True)
             continue
         if table_dir.exists():
-            _delete(table_dir)  # partial output of an interrupted run
+            delete(table_dir)  # partial output of an interrupted run
         print(f"Summarizing {table}", flush=True)
         visuals_dir: Path = table_dir / "visuals"
         visuals_dir.mkdir(parents=True, exist_ok=True)

@@ -25,3 +25,5 @@ paths:
   variables_summary_dir: "${variables_dir}/summary"                 # Summary of the analysis table
   # --- Blood Gas Study: cohorts and splits (p07) ---
   cohorts_dir: "${variables_dir}/cohorts"                           # Analysis table with cohort flags and splits, Table 1
+  # --- Blood Gas Study: association with device error, Aim 1 (p08) ---
+  association_dir: "${variables_dir}/association"                   # Bland-Altman, hidden hypoxemia rates, model coefficients
