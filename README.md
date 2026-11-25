@@ -1,86 +1,48 @@
-## Prerequisites
+# Pulse Oximeter Error Study
 
-1. Must have HiPerGator access.
-2. Must have credentialled PhysioNet access to MIMIC IV 3.1 data.
-3. Copy `.env.example` and fill in the variables. `HPG_GROUP_NAME` locates the project's `/blue` storage.
+Hidden hypoxemia and pulse oximeter error (SpO2 − SaO2) in MIMIC-IV 3.1, run on HiPerGator.
 
-## Reproducability
-Everything in this project was designed to be easily reproducable.
+## Requirements
 
-### Step 0:
-Verifies the `.env` is setup correctly and creates a conda environment using `requirements.txt`.
+- A HiPerGator account
+- Credentialed PhysioNet access to MIMIC-IV 3.1
 
-```bash
-./setup/p00_setup_env.sh
-```
+## Reproduce
 
-### Step 1:
-Uses `wget` to pull MIMIC IV 3.1 data. Will prompt you for your password.
+From the repository root on HiPerGator:
 
 ```bash
-./setup/p01_download.sh
+cp .env.example .env              # then fill in the four values
+./setup/run_pipeline.sh
 ```
 
-### Running several steps at once
-`run_pipeline.sh` submits a range of the Slurm steps (p02 onward) as chained jobs: each
-starts only after the previous one succeeds, and a failed step cancels the ones after it.
-Without options it runs every step; a step that already completed is skipped unless
-`--overwrite` is given.
+`run_pipeline.sh` runs every step in order. p00 (Conda environment) and p01 (download, which
+asks for your PhysioNet password) run in the terminal; the rest are submitted as Slurm jobs,
+each starting only after the previous one succeeds. Completed steps are skipped. To rebuild
+from a given step onward:
 
 ```bash
-./setup/run_pipeline.sh                              # every step
-./setup/run_pipeline.sh --start p06 --overwrite      # rebuild p06 through the last step
-./setup/run_pipeline.sh --start p04 --stop p05       # only p04 and p05
+./setup/run_pipeline.sh --start p06 --overwrite
 ```
 
-### Step 2:
-Submit the Slurm job from the repository root using `p02_submit_curate_dataset.sh`. It reads `HPG_GROUP_NAME` from `.env` and passes that group as the Slurm account and QOS. The job requests 4 CPUs, 64 GB, and 24 hours. If the investment QOS rejects the request for a group CPU or memory limit, the submit script retries on the group's burst QOS. Burst jobs can wait longer to start. Logs are written to `logs/p02_<job-id>.out` and `.err` (every step: `logs/<step>_<job-id>`).
+Add `--stop pNN` to end at a given step. Logs are in `logs/<step>_<job-id>.out`.
 
-```bash
-./setup/p02_submit_curate_dataset.sh
-# Rebuild curation outputs:
-./setup/p02_submit_curate_dataset.sh --overwrite
-```
+## Steps
 
-### Step 3:
-Audit every curated Parquet table and create data quality reports and visuals.
-Run after p02 has completed successfully:
+| Step | What it does |
+|---|---|
+| p00 | Conda environment from `requirements.txt` |
+| p01 | Download MIMIC-IV 3.1 from PhysioNet |
+| p02 | Curate MIMIC-IV into Parquet |
+| p03 | Data quality summary of every table |
+| p04 | Extract the study cohort (SpO2–SaO2 pairs) and its tables |
+| p05 | Clean the study tables (`cleaning_changes.csv` lists every change) |
+| p06 | Build the analysis table: one row per pair, with variables and outcomes |
+| p07 | Cohort flags, patient-level splits, exclusion flow, Table 1 |
+| p08 | Aim 1: association of race and clinical variables with oximeter error |
 
-```bash
-./setup/p03_submit_analyze_data.sh
-# Recompute the analysis:
-./setup/p03_submit_analyze_data.sh --overwrite
-```
+## Where things are
 
-Reports are written under `paths.summary_dir`, with one folder per table:
-
-```text
-summaries/
-  admissions/
-    admissions_summary.xlsx
-    visuals/
-      subject_id.png
-      admittime.png
-      ...
-  patients/
-    patients_summary.xlsx
-    visuals/
-      ...
-  p03_METHODS.md
-```
-
-Each workbook has `table_quality` and `column_quality` sheets with exact counts
-from all curated rows, plus sampled summaries for every column. Each column's
-plot is in that table's `visuals` folder. See `p03_METHODS.md` for the sampling
-limit. Slurm logs go to `logs/p03_analyze_<job-id>.out` and `.err`.
-
-For `labevents` and ICU event tables with `itemid`, p03 adds an `item_name`
-column by looking up `label` in `d_labitems` or `d_items`. The derived column
-appears in the workbook and as `visuals/item_name.png`.
-
-The analysis types for all MIMIC-IV 3.1 hospital and ICU columns live in
-`config/mimic_iv_3_1_types.yml`. Shared names and types are in `common_cols`;
-each table lists the shared columns it contains and gives its remaining types
-under `cols`. P03 applies these types to its overview summaries. Run p00 again
-after pulling changes so it installs the YAML dependency; it refreshes the
-existing Conda environment when `requirements.txt` changes.
+- `config/paths.yml`: every output directory
+- `config/study_variables.yml`: the clinical variables and their timing
+- `literature/`: the papers and the reasoning behind each choice
