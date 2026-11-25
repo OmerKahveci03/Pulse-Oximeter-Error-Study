@@ -15,21 +15,27 @@ Analyses (literature/models.md)
    statsmodels has no frequentist mixed logistic model; GEE handles the repeated pairs.
 5. Device noise by race: spread of the mixed model's residuals per race group, compared with
    a Brown-Forsythe test (Valbuena2022 reported more noise, not only bias, in Black patients).
-6. COVID check: hidden hypoxemia by anchor_year_group with and without a COVID-19 diagnosis
-   (ICD-10 U07.1), to explain its rise in 2020-2022.
+6. COVID check: hidden hypoxemia by anchor_year_group with and without a COVID-19 admission
+   (p07's covid_admission), which explains its rise in 2020-2022.
 
 Covariates are the published candidates in CANDIDATE_COVARIATES that are missing in at most
 30% of the primary cohort (Mettler2024's rule). pO2 is left out on purpose: it nearly
 determines SaO2, so adjusting for it would remove the error being studied.
 
-Cohorts (from p07, race known): primary (every pair, SpO2 <= 10 min); sensitivity: the Wong
-cohort and all pairs (<= 30 min). Missing covariates: complete cases; the primary cohort is
-also fit with missing-value indicators (Wong2021) as a sensitivity analysis.
-
-Outputs (association_dir from config/paths.yml; reads cohorts_dir and cleaned_dir)
+Cohorts (from p07's flags, race known)
 -------
-covariates.csv, bland_altman.csv, bland_altman.png, hidden_hypoxemia_rates.csv,
-coefficients.csv, residual_spread_by_race.csv, covid_check.csv, run_settings.json
+primary                  every pair with the SpO2 <= 10 min before the ABG
+wong                     sensitivity: first pair per admission, SpO2 <= 5 min (Wong2021)
+primary_without_covid    sensitivity: the primary cohort without COVID-19 admissions, which
+                         hold over a quarter of the hidden hypoxemia cases (Fawzy2022)
+Missing covariates: complete cases; the primary cohort is also fit with missing-value
+indicators (Wong2021) as a sensitivity analysis.
+
+Outputs (association_dir from config/paths.yml; reads cohorts_dir)
+-------
+covariates.csv, fit_sizes.csv (pairs, cases and COVID pairs each fit kept), bland_altman.csv,
+bland_altman.png, hidden_hypoxemia_rates.csv, coefficients.csv, residual_spread_by_race.csv,
+covid_check.csv, run_settings.json
 """
 
 from __future__ import annotations
@@ -62,13 +68,6 @@ from project_config import load_paths
 REFERENCE_RACE: str = "White"
 Z_95: float = 1.96
 
-# Cohorts from p07's flags; None means every pair in the table (SpO2 <= 30 min)
-COHORTS: dict[str, str | None] = {
-    "primary": "primary_cohort",
-    "wong": "wong_cohort",
-    "all_pairs_30min": None,
-}
-
 # Published covariate candidates and their evidence (literature/clinical_variables.md)
 CANDIDATE_COVARIATES: dict[str, str] = {
     "age_at_abg": "Martins2024, Sato2025",
@@ -88,13 +87,11 @@ CANDIDATE_COVARIATES: dict[str, str] = {
     "ph": "Mettler2024",
     "any_vasopressor": "Sato2025",
     "invasive_ventilation": "Sato2025",
+    "covid_admission": "Fawzy2022",
 }
 
 # Mettler2024 kept covariates missing in less than 30% of records
 MAX_COVARIATE_MISSING_PCT: float = 30
-
-# ICD-10 COVID-19 (U07.1), stored without the dot in MIMIC
-COVID_ICD10: str = "U071"
 
 RACE_TERM = f"C(race_group, Treatment(reference='{REFERENCE_RACE}'))"
 
@@ -211,6 +208,9 @@ def model_frame(cohort: pd.DataFrame,
     # Nullable 0/1 columns and text ids as plain types for statsmodels
     frame[[*terms, "error", "hidden_hypoxemia"]] = frame[[*terms, "error", "hidden_hypoxemia"]].astype(float)
     frame["race_group"] = frame["race_group"].astype(str)
+
+    # A term with a single value can't be estimated (covid_admission in the cohort without COVID)
+    terms = [term for term in terms if frame[term].nunique() > 1]
     return frame.reset_index(drop=True), terms
 
 
@@ -288,17 +288,11 @@ def residual_spread_by_race(frame: pd.DataFrame, mixed) -> pd.DataFrame:
 
 
 # ==== COVID CHECK ====
-def covid_check(table: pd.DataFrame, diagnoses: pd.DataFrame) -> pd.DataFrame:
+def covid_check(table: pd.DataFrame) -> pd.DataFrame:
     """ Hidden hypoxemia in the primary cohort by anchor_year_group, split by whether the
     admission has a COVID-19 diagnosis. """
-    is_covid = diagnoses["icd_version"].astype(str).str.strip().eq("10") & \
-        diagnoses["icd_code"].astype(str).str.strip().str.upper().str.startswith(COVID_ICD10)
-    covid_admissions = set(diagnoses.loc[is_covid, "hadm_id"].astype(str))
-
-    primary = table.loc[table["primary_cohort"].eq(1)].copy()
-    primary["covid_admission"] = primary["hadm_id"].astype(str).isin(covid_admissions).astype(int)
-
-    counts = primary.groupby(["anchor_year_group", "covid_admission"])\
+    counts = table.loc[table["primary_cohort"].eq(1)]\
+        .groupby(["anchor_year_group", "covid_admission"])\
         .agg(pairs=(pid, "size"), patients=(pid, "nunique"), cases=("hidden_hypoxemia", "sum"))\
         .reset_index()
     counts["rate_pct"] = (100 * counts["cases"] / counts["pairs"]).round(2)
@@ -306,12 +300,28 @@ def covid_check(table: pd.DataFrame, diagnoses: pd.DataFrame) -> pd.DataFrame:
 
 
 # ==== PIPELINE ====
-def run_association(table: pd.DataFrame, diagnoses: pd.DataFrame) -> tuple[dict[str, pd.DataFrame], plt.Figure]:
-    """ Every p08 output table (keyed by file name) and the Bland-Altman figure. """
-
-    # --- Cohorts, race known (race comparisons need it) ---
+def analysis_cohorts(table: pd.DataFrame) -> dict[str, pd.DataFrame]:
+    """ The cohorts in the module docstring, each restricted to known race (race comparisons
+    need it). """
     known = table.loc[table["race_known"].eq(1)]
-    cohorts = {name: known if flag is None else known.loc[known[flag].eq(1)] for name, flag in COHORTS.items()}
+    primary = known.loc[known["primary_cohort"].eq(1)]
+    return {"primary": primary,
+            "wong": known.loc[known["wong_cohort"].eq(1)],
+            "primary_without_covid": primary.loc[primary["covid_admission"].eq(0)]}
+
+
+def fit_size(frame: pd.DataFrame, cohort: str, analysis: str) -> dict[str, object]:
+    """ What one model fit kept: pairs, patients, cases, and COVID-19 pairs and cases.
+    Comparing complete cases with missing indicators shows which pairs complete cases drop. """
+    covid = frame["covid_admission"].eq(1)
+    return {"cohort": cohort, "analysis": analysis, "pairs": len(frame), "patients": frame[pid].nunique(),
+            "cases": int(frame["hidden_hypoxemia"].sum()),
+            "covid_pairs": int(covid.sum()), "covid_cases": int(frame.loc[covid, "hidden_hypoxemia"].sum())}
+
+
+def run_association(table: pd.DataFrame) -> tuple[dict[str, pd.DataFrame], plt.Figure]:
+    """ Every p08 output table (keyed by file name) and the Bland-Altman figure. """
+    cohorts = analysis_cohorts(table)
 
     # --- 1-2. Descriptive ---
     agreement = bland_altman_by_race(cohorts)
@@ -321,11 +331,13 @@ def run_association(table: pd.DataFrame, diagnoses: pd.DataFrame) -> tuple[dict[
     covariates = select_covariates(cohorts["primary"])
     used = covariates.loc[covariates["included"].eq(1), "covariate"].tolist()
 
-    fits = [(name, "complete_case", False) for name in COHORTS] + [("primary", "missing_indicators", True)]
-    coefficient_tables, spread = [], None
+    fits = [(name, "complete_case", False) for name in cohorts] + [("primary", "missing_indicators", True)]
+    coefficient_tables, sizes, spread = [], [], None
     for name, analysis, indicators in fits:
         frame, terms = model_frame(cohorts[name], used, missing_indicators=indicators)
+        sizes.append(fit_size(frame, name, analysis))
         print(f"Fitting {name} ({analysis}): {len(frame):,} pairs, {frame[pid].nunique():,} patients", flush=True)
+
         coefficients, mixed = fit_models(frame, terms)
         coefficient_tables.append(coefficients.assign(cohort=name, analysis=analysis,
                                                       pairs=len(frame), patients=frame[pid].nunique()))
@@ -337,11 +349,12 @@ def run_association(table: pd.DataFrame, diagnoses: pd.DataFrame) -> tuple[dict[
     coefficients = coefficients[[*first, *[c for c in coefficients.columns if c not in first]]]
 
     outputs = {"covariates.csv": covariates,
+               "fit_sizes.csv": pd.DataFrame(sizes),
                "bland_altman.csv": agreement,
                "hidden_hypoxemia_rates.csv": rates,
                "coefficients.csv": coefficients,
                "residual_spread_by_race.csv": spread,
-               "covid_check.csv": covid_check(table, diagnoses)}
+               "covid_check.csv": covid_check(table)}
     return outputs, plot_bland_altman(agreement)
 
 
@@ -352,7 +365,6 @@ def p08_error_association(overwrite: bool = False) -> None:
     # --- Paths (every directory comes from config/paths.yml) ---
     all_paths: dict[str, Path] = load_paths()
     cohorts_dir: Path = all_paths["cohorts_dir"]
-    cleaned_dir: Path = all_paths["cleaned_dir"]
     out_dir: Path = all_paths["association_dir"]
     settings_fp: Path = out_dir / "run_settings.json"
 
@@ -360,8 +372,7 @@ def p08_error_association(overwrite: bool = False) -> None:
         delete(out_dir)
 
     # --- Skip when run on the same code and inputs ---
-    current = fingerprint(hashed=[Path(__file__)],
-                          inputs=[cohorts_dir / "analysis_table.parquet", cleaned_dir / "diagnoses.parquet"])
+    current = fingerprint(hashed=[Path(__file__)], inputs=[cohorts_dir / "analysis_table.parquet"])
     if is_current(settings_fp, current):
         print(f"Aim 1 skipped, current: {out_dir}", flush=True)
         return
@@ -370,9 +381,7 @@ def p08_error_association(overwrite: bool = False) -> None:
         delete(out_dir)
 
     # --- Analyses ---
-    outputs, figure = run_association(table=load_df(files=str(cohorts_dir / "analysis_table.parquet")),
-                               diagnoses=load_df(files=str(cleaned_dir / "diagnoses.parquet"),
-                                                 usecols=["hadm_id", "icd_code", "icd_version"]))
+    outputs, figure = run_association(load_df(files=str(cohorts_dir / "analysis_table.parquet")))
 
     # --- Write (run settings last: marks completion) ---
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -384,6 +393,7 @@ def p08_error_association(overwrite: bool = False) -> None:
 
     # --- Report ---
     race_rows = outputs["coefficients.csv"]["term"].str.startswith("race:")
+    print(outputs["fit_sizes.csv"].to_string(index=False), flush=True)
     print(outputs["bland_altman.csv"].query("cohort == 'primary'").round(2).to_string(index=False), flush=True)
     print(outputs["coefficients.csv"].loc[race_rows].round(3).to_string(index=False), flush=True)
 

@@ -27,6 +27,10 @@ Outcome: device error = SpO2 − SaO2 (continuous). Each patient contributes man
 - The heteroscedastic mixed model is approximated by comparing the spread of the mixed
   model's residuals across race groups (Brown–Forsythe test).
 - Primary analysis: complete cases. Sensitivity: missing-value indicators (`[Wong2021]`).
+- `covid_admission` is a covariate (`[Fawzy2022]`); sensitivity cohorts are the Wong cohort
+  and the primary cohort without COVID admissions (see README for why not 30 minutes).
+- The random split (p07) is stratified by ever having hidden hypoxemia and ever having a
+  COVID-19 admission.
 
 ## Aim 2: predicting hidden hypoxemia (SpO2 ≥ 88% and SaO2 < 88%)
 

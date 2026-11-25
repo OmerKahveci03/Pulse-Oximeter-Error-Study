@@ -46,5 +46,12 @@ how they justify the variables we extract and the models we try.
   splitting by patient (Aim 2). `[Wong2021]`'s stricter cohort (first pair per admission,
   5 minutes; also `[Matos2024]`) cut the cohort to 6,017 pairs with 129 hidden hypoxemia
   cases, too few for Aim 2 and for comparisons between race groups; it is kept as a
-  sensitivity analysis. The whole table (30 minutes) is a second sensitivity analysis.
-  Counts are in p07's `exclusion_flow.csv`.
+  sensitivity analysis. Counts are in p07's `exclusion_flow.csv`.
+- **No 30-minute sensitivity analysis (decided 2026-11-25).** Vitals must be within 10 minutes
+  before the ABG (`[Sato2025]`) and are charted with SpO2, so pairs whose SpO2 is more than
+  10 minutes before the ABG almost always lack them. Under complete cases the 30-minute
+  cohort shrank to the primary cohort (10,617 vs 10,498 pairs) and repeated its results.
+- **COVID-19 (decided 2026-11-25).** About 2% of patients (ICD-10 U07.1) hold about 28% of
+  hidden hypoxemia cases (rate 10.3% vs 1.7%), which explains the rise in 2020–2022
+  (`[Fawzy2022]`). `covid_admission` is a covariate, the primary cohort without COVID
+  admissions is a sensitivity analysis, and the random split is stratified by it.

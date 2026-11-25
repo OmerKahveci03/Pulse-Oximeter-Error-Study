@@ -10,13 +10,17 @@ wong_cohort        the first pair of each admission with the SpO2 at most WONG_W
                    minutes before the ABG (Wong2021, BOLD). Sensitivity analysis
 race_known         race_group is not "Unknown". Required for every comparison between race
                    groups; Unknown is not a group (Wong2021, Sjoding2020)
-The whole table (SpO2 up to 30 minutes before) is a second sensitivity analysis, in the
-way Valbuena2022 checked its results across windows.
+
+COVID-19
+--------
+covid_admission    1 if the admission has a COVID-19 diagnosis (ICD-10 U07.1). About 2% of
+                   patients but over a quarter of hidden hypoxemia cases (Fawzy2022)
 
 Splits (one per patient, so no patient's pairs fall on both sides)
 ------
 random_split       train / validation / test, random by patient and stratified by whether
-                   the patient ever has hidden hypoxemia. The primary split
+                   the patient ever has hidden hypoxemia and ever has a COVID-19 admission,
+                   so both are spread evenly across the splits. The primary split
 temporal_split     by MIMIC's anchor_year_group, the only date information not shifted per
                    patient: earlier years train, later years test. A robustness check only;
                    the groups are coarse and 2020-2022 includes COVID (see literature/models.md)
@@ -57,6 +61,9 @@ WONG_WINDOW_MINS: float = 5
 
 UNKNOWN_RACE: str = "Unknown"
 RACE_ORDER: list[str] = ["White", "Black", "Hispanic", "Asian", "Other"]
+
+# ICD-10 COVID-19 (U07.1), stored without the dot in MIMIC
+COVID_ICD10: str = "U071"
 
 # Left out of Table 1: race is the grouping; the same-specimen co-oximetry values and blood
 # gas hemoglobin are missing for about 95% of pairs or more (hematology hemoglobin is kept)
@@ -104,6 +111,19 @@ def add_cohort_flags(table: pd.DataFrame, d: Dictionary) -> None:
           "encounters", "admission", "Wong2021, Sjoding2020")
 
 
+def add_covid_flag(table: pd.DataFrame, diagnoses: pd.DataFrame, d: Dictionary) -> None:
+    """ 1 for pairs whose admission has a COVID-19 diagnosis (ICD-10 U07.1), else 0.
+    Diagnosis codes are assigned at discharge; the flag stands in for COVID-19 status, which
+    is known from testing during the admission. """
+    is_covid = diagnoses["icd_version"].astype("string").str.strip().eq("10") & \
+        diagnoses["icd_code"].astype("string").str.strip().str.upper().str.startswith(COVID_ICD10)
+    covid_admissions = set(diagnoses.loc[is_covid, "hadm_id"].astype("string"))
+
+    table["covid_admission"] = _flag(table["hadm_id"].astype("string").isin(covid_admissions))
+    d.add("covid_admission", "bedside", "1 if the admission has a COVID-19 diagnosis (ICD-10 U07.1), else 0",
+          "diagnoses", "admission", "Fawzy2022")
+
+
 # ==== SPLITS ====
 def random_split(strata: pd.Series) -> pd.Series:
     """ train / validation / test for each patient (the index of `strata`). Within each
@@ -129,9 +149,13 @@ def random_split(strata: pd.Series) -> pd.Series:
 def build_patient_splits(table: pd.DataFrame, patients: pd.DataFrame) -> pd.DataFrame:
     """ One row per patient in the table, with the stratum and both splits. """
 
-    # --- Stratum: does the patient ever have hidden hypoxemia? ---
-    splits = table.groupby(pid)["hidden_hypoxemia"].max().rename("ever_hidden_hypoxemia").astype("Int8").to_frame()
-    splits["random_split"] = random_split(splits["ever_hidden_hypoxemia"])
+    # --- Stratum: does the patient ever have hidden hypoxemia, and ever a COVID-19 admission? ---
+    splits = table.groupby(pid)\
+        .agg(ever_hidden_hypoxemia=("hidden_hypoxemia", "max"), ever_covid=("covid_admission", "max"))\
+        .astype("Int8")
+    stratum = "hidden_hypoxemia=" + splits["ever_hidden_hypoxemia"].astype(str) + \
+        ", covid=" + splits["ever_covid"].astype(str)
+    splits["random_split"] = random_split(stratum)
 
     # --- Temporal split from the (unshifted) anchor year group ---
     splits["anchor_year_group"] = splits.index.map(patients.set_index(pid)["anchor_year_group"])
@@ -152,7 +176,8 @@ def add_split_columns(table: pd.DataFrame, splits: pd.DataFrame, d: Dictionary) 
     d.add("anchor_year_group", "metadata", "Real 3-year window of the patient's anchor year (not date-shifted)",
           "patients", "fixed")
     d.add("random_split", "metadata",
-          "train / validation / test, random by patient, stratified by ever having hidden hypoxemia (primary)",
+          "train / validation / test, random by patient, stratified by ever having hidden hypoxemia "
+          "and ever having a COVID-19 admission (primary)",
           "patients", "fixed")
     d.add("temporal_split", "metadata", "train / validation / test by anchor_year_group (robustness check)",
           "patients", "fixed")
@@ -208,13 +233,15 @@ def build_table_one(table: pd.DataFrame, dictionary: pd.DataFrame) -> pd.DataFra
 # ==== PIPELINE ====
 def build_cohorts(table: pd.DataFrame,
                   dictionary: pd.DataFrame,
-                  patients: pd.DataFrame) -> dict[str, pd.DataFrame]:
+                  patients: pd.DataFrame,
+                  diagnoses: pd.DataFrame) -> dict[str, pd.DataFrame]:
     """ Every p07 output, keyed by file name. """
     table = table.copy()
 
     # --- 1. New columns, described alongside p06's dictionary ---
     d = Dictionary()
     add_cohort_flags(table, d)
+    add_covid_flag(table, diagnoses, d)
     splits = build_patient_splits(table, patients)
     add_split_columns(table, splits, d)
 
@@ -251,7 +278,7 @@ def p07_build_cohorts(overwrite: bool = False) -> None:
     # --- Skip when built from the same code and inputs ---
     current = fingerprint(hashed=[Path(__file__)],
                           inputs=[variables_dir / "all_variables.parquet", variables_dir / "column_dictionary.csv",
-                                  cleaned_dir / "patients.parquet"])
+                                  cleaned_dir / "patients.parquet", cleaned_dir / "diagnoses.parquet"])
     if is_current(settings_fp, current):
         print(f"Cohorts skipped, current: {out_dir}", flush=True)
         return
@@ -263,7 +290,9 @@ def p07_build_cohorts(overwrite: bool = False) -> None:
     outputs = build_cohorts(table=load_df(files=str(variables_dir / "all_variables.parquet")),
                             dictionary=load_df(files=str(variables_dir / "column_dictionary.csv")),
                             patients=load_df(files=str(cleaned_dir / "patients.parquet"),
-                                             usecols=[pid, "anchor_year_group"]))
+                                             usecols=[pid, "anchor_year_group"]),
+                            diagnoses=load_df(files=str(cleaned_dir / "diagnoses.parquet"),
+                                              usecols=["hadm_id", "icd_code", "icd_version"]))
 
     # --- Write (run settings last: marks completion) ---
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -279,7 +308,8 @@ def p07_build_cohorts(overwrite: bool = False) -> None:
     primary = table.loc[table["primary_cohort"].eq(1)]
     for split in ("random_split", "temporal_split"):
         counts = primary.groupby(split).agg(pairs=(pid, "size"), patients=(pid, "nunique"),
-                                            hidden_hypoxemia=("hidden_hypoxemia", "sum"))
+                                            hidden_hypoxemia=("hidden_hypoxemia", "sum"),
+                                            covid_pairs=("covid_admission", "sum"))
         counts["hidden_hypoxemia_pct"] = (100 * counts["hidden_hypoxemia"] / counts["pairs"]).round(2)
         print(f"\n{split}, primary cohort\n{counts.to_string()}", flush=True)
 
