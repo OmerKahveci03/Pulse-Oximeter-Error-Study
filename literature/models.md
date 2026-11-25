@@ -45,6 +45,19 @@ Outcome: device error = SpO2 − SaO2 (continuous). Each patient contributes man
 | Simple neural network (MLP) | Optional (general method) | A common comparison model for tabular data. Unlikely to beat gradient boosting, but reviewers may expect it |
 | SpO2-only baseline | **Add** | E.g. flag every pair with SpO2 in 88–92%. The other models must beat this to be useful |
 
+**As implemented in p09 (2026-11-25):**
+- Data: the primary cohort, all races. Predictors: only columns with role `bedside` (known
+  before the ABG); never `from_abg`, `after_abg` (e.g. COVID-19 discharge codes) or outcomes.
+- Models: SpO2-only logistic baseline, logistic regression, elastic net, random forest,
+  XGBoost; each (except the baseline) without and with race as a predictor.
+- Tuning: small grids on the validation set, chosen by AUPRC. No class weights or
+  resampling, so probabilities stay calibrated.
+- Threshold: set on validation to catch 80% of cases (reasoned; no paper fixes a target),
+  then sensitivity, specificity and PPV reported on test.
+- Test metrics: AUROC, AUPRC, Brier, calibration slope, observed vs mean predicted rate;
+  95% CIs by bootstrapping patients; overall and by race group. Random split primary,
+  temporal split secondary.
+
 ## Evaluation practices the literature points to
 
 - **Split by patient, not by pair.** Otherwise the same patient's pairs land in both the

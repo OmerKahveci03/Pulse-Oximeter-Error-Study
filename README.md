@@ -40,6 +40,7 @@ Add `--stop pNN` to end at a given step. Logs are in `logs/<step>_<job-id>.out`.
 | p06 | Build the analysis table: one row per pair, with variables and outcomes |
 | p07 | Cohort flags, patient-level splits, exclusion flow, Table 1 |
 | p08 | Aim 1: association of race and clinical variables with oximeter error |
+| p09 | Aim 2: predict hidden hypoxemia from bedside data, evaluated by race |
 
 ## Where things are
 
