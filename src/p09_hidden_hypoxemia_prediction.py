@@ -1,50 +1,65 @@
 """
 Aim 2: predict hidden hypoxemia (SpO2 >= 88% with SaO2 < 88%; Wong2021) at the bedside.
 
+Positive class: hidden hypoxemia (1). Unit of analysis: one SpO2-SaO2 pair. Index time: the
+ABG draw; every predictor is known before it.
+
 Data
 ----
 The primary cohort from p07 (every pair with the SpO2 <= 10 min before the ABG), all races.
-Predictors are the columns whose role is `bedside`: known before the ABG is drawn. Values
-from the ABG's own specimen (`from_abg`), discharge codes (`after_abg`, e.g. COVID-19) and
-the outcomes are never predictors. Splits are by patient (p07): models are fit on train,
-tuned and thresholded on validation, and evaluated once on test. The random split is the
-primary analysis; the temporal split (later years as test) is a robustness check.
+Predictors are the columns whose role is `bedside`. Values from the ABG's own specimen
+(`from_abg`), discharge codes (`after_abg`, e.g. COVID-19) and the outcomes are never
+predictors. Splits are by patient (p07): development = train + validation, test held out.
+The random split is the primary analysis; the temporal split (later years as test) is a
+robustness check.
 
 Models (literature/models.md)
 ------
-spo2_only            logistic regression on SpO2 alone: the baseline the others must beat
-logistic             logistic regression on every predictor (L2, sklearn's default)
-elastic_net          penalized logistic regression, tuned
-random_forest        tuned (SaO2Prediction2025)
-xgboost              gradient boosting, tuned (best model in Sato2025)
-xgboost_sao2         gradient boosting that predicts SaO2 itself, turned into the
-                     probability that SaO2 is below 88% (SaO2Prediction2025). It learns from
-                     every pair's SaO2, not only the rare positive labels
-Each model except the baseline is fit without and with race as a predictor, to show how
-much race adds. The linear models fill missing values with the training median plus a
-missing-value indicator; the tree models use missing values directly. No class weights or
-resampling, so predicted probabilities stay calibrated (literature/models.md).
+prevalence           reference: every pair gets the development prevalence
+spo2_only            logistic regression on SpO2 alone: the clinical baseline
+logistic             logistic regression on every predictor (L2, sklearn's default): the
+                     simple interpretable model
+elastic_net          penalized logistic regression
+random_forest        (SaO2Prediction2025)
+xgboost              gradient boosting (best model in Sato2025)
+xgboost_sao2         gradient boosting that predicts SaO2, turned into P(SaO2 < 88%)
+                     (SaO2Prediction2025); learns from every pair's SaO2, not only the labels
+Learned models other than the SpO2 baseline are fit without and with race as a predictor:
+the planned sensitivity analysis. Linear models fill missing values with the development
+median plus a missing-value indicator, then standardize; tree models use missing values
+directly. All of it is fit inside each training fold. No class weights or resampling, so
+probabilities stay calibrated.
 
-Evaluation (test set)
+Selection (development data only; test untouched until fixed)
+---------
+Every setting in GRIDS is scored by CV_FOLDS-fold cross-validation within development,
+folds by patient; the setting with the best mean fold AUPRC is kept. Its out-of-fold
+predictions set the threshold (the one that flags SENSITIVITY_TARGET of development cases).
+The model is then refit on all of development. The selected model is the variant with the
+best development AUPRC (excluding the reference and the SpO2 baseline).
+
+Evaluation (test set, once)
 ----------
-AUROC; AUPRC (the outcome is rare); Brier score; calibration slope and mean predicted vs
-observed rate (Sato2025 reports calibration); sensitivity, specificity and PPV at the
-threshold that gives SENSITIVITY_TARGET on validation. 95% CIs by bootstrapping patients
-(pairs of one patient are resampled together). Every metric overall and by race group.
+AUROC; AUPRC computed as average precision; Brier score; calibration slope, mean predicted
+vs observed rate, calibration curve; confusion matrix, sensitivity, specificity and PPV at
+the development threshold. 95% CIs by bootstrapping test patients (all of a patient's pairs
+together). Overall and by race group.
 
-Fairness by race (cross-validated)
----------------------------------
-The test set holds too few cases per race group to compare groups (e.g. 5 in Black
-patients). So every model is also fit in CV_FOLDS-fold cross-validation over the whole
-primary cohort, by patient, with the settings chosen on the random split: each pair gets a
-prediction from a model that never saw its patient. These out-of-fold predictions are
-evaluated by race group (Martins2024, Wong2021), with one threshold for all groups (the
-one that flags SENSITIVITY_TARGET of all cases), so groups are compared at the same cut-off.
+Interpretation (random split)
+--------------
+- Logistic regression coefficients (log-odds per 1 SD of each predictor; White reference)
+- Permutation importance of the selected model: the drop in test AUPRC when one predictor's
+  values are shuffled
+- Three test examples explained by the logistic model's per-predictor contributions: the
+  most confident true positive, the most confident false positive, and the most missed case
+- Error patterns: the selected model's true/false positives/negatives compared
+- Race groups within development (out-of-fold), where there are more cases than in test
 
 Outputs (prediction_dir from config/paths.yml; reads cohorts_dir)
 -------
-predictors.csv, tuning.csv, metrics.csv (test set), test_predictions.parquet,
-cv_metrics.csv (out-of-fold, by race), cv_predictions.parquet, curves.png, run_settings.json
+predictors.csv, tuning.csv, metrics.csv, test_predictions.parquet, development_by_race.csv,
+coefficients.csv, permutation_importance.csv, example_explanations.csv, error_patterns.csv,
+curves.png, calibration.png, run_settings.json
 """
 
 from __future__ import annotations
@@ -60,6 +75,8 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 from scipy.stats import norm
+from sklearn.calibration import calibration_curve
+from sklearn.dummy import DummyClassifier
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.impute import SimpleImputer
 from sklearn.linear_model import LogisticRegression
@@ -82,37 +99,43 @@ from project_config import load_paths
 OUTCOME: str = "hidden_hypoxemia"
 SPLITS: dict[str, str] = {"random": "random_split", "temporal": "temporal_split"}  # primary first
 
-# Threshold chosen on validation so that this share of cases is flagged (reasoned: a
+# Threshold chosen in development so that this share of cases is flagged (reasoned: a
 # screening tool should catch most cases; no paper fixes a target)
 SENSITIVITY_TARGET: float = 0.80
 
-N_BOOTSTRAP: int = 1000
 CV_FOLDS: int = 5
+N_BOOTSTRAP: int = 1000
+PERMUTATION_REPEATS: int = 10
 SEED: int = 5720
 N_JOBS: int = int(os.environ.get("SLURM_CPUS_PER_TASK", "4"))
 
-# Hyperparameters tried on the validation set (chosen by validation AUPRC)
+# Settings tried in development cross-validation (kept small: 1-6 per model)
 BOOSTING_GRID: list[dict[str, object]] = [{"max_depth": depth, "learning_rate": rate}
                                           for depth, rate in product([3, 5], [0.03, 0.1])]
 GRIDS: dict[str, list[dict[str, object]]] = {
+    "prevalence": [{}],
     "spo2_only": [{}],
     "logistic": [{}],
-    "elastic_net": [{"C": c, "l1_ratio": r} for c, r in product([0.01, 0.1, 1.0], [0.2, 0.5, 0.8])],
+    "elastic_net": [{"C": c, "l1_ratio": r} for c, r in product([0.01, 0.1, 1.0], [0.2, 0.8])],
     "random_forest": [{"min_samples_leaf": leaf, "max_features": features}
                       for leaf, features in product([5, 20, 50], ["sqrt", 0.3])],
     "xgboost": BOOSTING_GRID,
     "xgboost_sao2": BOOSTING_GRID,
 }
+REFERENCE_MODELS: frozenset[str] = frozenset({"prevalence", "spo2_only"})  # never "selected"
+SAO2_MODELS: frozenset[str] = frozenset({"xgboost_sao2"})                   # trained on SaO2 itself
 
-# Models trained on SaO2 itself; every other model is trained on the 0/1 outcome
-SAO2_MODELS: frozenset[str] = frozenset({"xgboost_sao2"})
-
-# Every model without and with race as a predictor (the SpO2 baseline has no other predictors)
-VARIANTS: list[tuple[str, bool]] = [("spo2_only", False)] + [
-    (name, with_race) for name in GRIDS if name != "spo2_only" for with_race in (False, True)
+# Every model, and each learned model with all predictors also with race as a predictor
+VARIANTS: list[tuple[str, bool]] = [("prevalence", False), ("spo2_only", False)] + [
+    (name, with_race) for name in GRIDS if name not in REFERENCE_MODELS for with_race in (False, True)
 ]
 
 EVALUATION_GROUPS: list[str] = ["Overall", *RACE_ORDER, UNKNOWN_RACE]
+
+# Compared across true/false positives/negatives (those present in the table)
+ERROR_PATTERN_NUMERIC: list[str] = ["spo2", "prev_sao2", "prev_error", "mean_arterial_pressure", "heart_rate",
+                                    "temperature", "fio2", "hemoglobin", "age_at_abg"]
+ERROR_PATTERN_FLAGS: list[str] = ["any_vasopressor", "invasive_ventilation", "female"]
 
 
 # ==== DATA ====
@@ -123,8 +146,8 @@ def predictor_columns(dictionary: pd.DataFrame) -> list[str]:
 
 
 def model_columns(name: str, predictors: list[str]) -> list[str]:
-    """ The SpO2 baseline sees SpO2 only; every other model sees every predictor. """
-    return ["spo2"] if name == "spo2_only" else predictors
+    """ The references see SpO2 only (the prevalence model ignores it); the rest see all. """
+    return ["spo2"] if name in REFERENCE_MODELS else predictors
 
 
 def design_matrix(frame: pd.DataFrame, predictors: list[str], with_race: bool) -> pd.DataFrame:
@@ -174,6 +197,8 @@ def make_model(name: str, params: dict[str, object]):
     indicators, then standardize; tree models take missing values as they are. """
     linear_steps = [SimpleImputer(strategy="median", add_indicator=True), StandardScaler()]
 
+    if name == "prevalence":
+        return DummyClassifier(strategy="prior")
     if name in ("spo2_only", "logistic"):
         return make_pipeline(*linear_steps, LogisticRegression(max_iter=5000))
     if name == "elastic_net":
@@ -189,19 +214,37 @@ def make_model(name: str, params: dict[str, object]):
     raise ValueError(f"Unknown model: {name}")
 
 
-def tune(name: str, X_train: pd.DataFrame, target_train: np.ndarray, X_val: pd.DataFrame,
-         y_val: np.ndarray) -> tuple[object, dict[str, object], list[dict[str, object]]]:
-    """ Fit every setting in GRIDS[name] on train (on `target_train`: SaO2 or the outcome);
-    keep the one with the best validation AUPRC for the outcome `y_val`. Returns that fitted
-    model, its settings, and one row per setting tried. """
-    best, best_params, best_score, tried = None, {}, -np.inf, []
+# ==== SELECTION IN DEVELOPMENT DATA ====
+def patient_folds(development: pd.DataFrame) -> list[tuple[np.ndarray, np.ndarray]]:
+    """ CV_FOLDS folds of development data by patient, keeping the share of cases similar. """
+    splitter = StratifiedGroupKFold(n_splits=CV_FOLDS, shuffle=True, random_state=SEED)
+    return list(splitter.split(development, development[OUTCOME].to_numpy(int), groups=development[pid]))
+
+
+def out_of_fold(name: str, params: dict[str, object], X: pd.DataFrame, target: np.ndarray,
+                folds: list[tuple[np.ndarray, np.ndarray]]) -> np.ndarray:
+    """ For every development pair, the prediction of a model fit on the other folds. """
+    probability = np.empty(len(X))
+    for train_rows, held_out in folds:
+        model = make_model(name, params).fit(X.iloc[train_rows], target[train_rows])
+        probability[held_out] = model.predict_proba(X.iloc[held_out])[:, 1]
+    return probability
+
+
+def tune(name: str, X: pd.DataFrame, target: np.ndarray, y: np.ndarray,
+         folds: list[tuple[np.ndarray, np.ndarray]]) -> tuple[dict[str, object], np.ndarray, list[dict[str, object]]]:
+    """ Score every setting in GRIDS[name] by cross-validated AUPRC on development data; keep
+    the best mean over folds. Returns its settings, its out-of-fold predictions, and one row
+    per setting tried (the fold spread is variability, not a CI for the test result). """
+    best_params, best_p, best_score, tried = {}, None, -np.inf, []
     for params in GRIDS[name]:
-        model = make_model(name, params).fit(X_train, target_train)
-        score = average_precision_score(y_val, model.predict_proba(X_val)[:, 1])
-        tried.append({"params": str(params), "validation_auprc": score})
-        if score > best_score:
-            best, best_params, best_score = model, params, score
-    return best, best_params, tried
+        p = out_of_fold(name, params, X, target, folds)
+        fold_auprc = [average_precision_score(y[held_out], p[held_out]) for _, held_out in folds]
+        tried.append({"params": str(params), "cv_auprc_mean": np.mean(fold_auprc),
+                      "cv_auprc_sd": np.std(fold_auprc), "cv_auroc": roc_auc_score(y, p)})
+        if np.mean(fold_auprc) > best_score:
+            best_params, best_p, best_score = params, p, np.mean(fold_auprc)
+    return best_params, best_p, tried
 
 
 # ==== METRICS ====
@@ -235,14 +278,17 @@ def headline_metrics(y: np.ndarray, p: np.ndarray, threshold: float) -> dict[str
 
 
 def point_metrics(y: np.ndarray, p: np.ndarray, threshold: float) -> dict[str, float]:
-    """ Every metric for one set of predictions. """
-    non_cases = y == 0
-    both_classes = (y == 1).any() and non_cases.any()
+    """ Every metric for one set of predictions, with the confusion matrix at `threshold`. """
+    flagged = p >= threshold
+    cases, non_cases = y == 1, y == 0
+    can_calibrate = cases.any() and non_cases.any() and np.ptp(p) > 0  # not for a constant prediction
     return {
         **headline_metrics(y, p, threshold),
-        "specificity": (p[non_cases] < threshold).mean() if non_cases.any() else np.nan,
+        "specificity": (~flagged[non_cases]).mean() if non_cases.any() else np.nan,
+        "true_positives": int((flagged & cases).sum()), "false_positives": int((flagged & non_cases).sum()),
+        "true_negatives": int((~flagged & non_cases).sum()), "false_negatives": int((~flagged & cases).sum()),
         "brier": brier_score_loss(y, p),
-        "calibration_slope": calibration_slope(y, p) if both_classes else np.nan,
+        "calibration_slope": calibration_slope(y, p) if can_calibrate else np.nan,
         "observed_rate": y.mean(),
         "mean_predicted": p.mean(),
     }
@@ -267,139 +313,251 @@ def bootstrap_ci(y: np.ndarray, p: np.ndarray, patients: np.ndarray, threshold: 
     return ci
 
 
-def evaluate(test: pd.DataFrame, p: np.ndarray, threshold: float, rng: np.random.Generator) -> list[dict[str, object]]:
-    """ Metrics with CIs, overall and for each race group. """
+def evaluate(frame: pd.DataFrame, p: np.ndarray, threshold: float, rng: np.random.Generator,
+             with_ci: bool = True) -> list[dict[str, object]]:
+    """ Metrics, overall and for each race group, with patient-bootstrap CIs if `with_ci`. """
     rows = []
     for group in EVALUATION_GROUPS:
-        keep = np.ones(len(test), bool) if group == "Overall" else test["race_group"].eq(group).to_numpy()
-        y, patients = test.loc[keep, OUTCOME].to_numpy(int), test.loc[keep, pid].to_numpy()
+        keep = np.ones(len(frame), bool) if group == "Overall" else frame["race_group"].eq(group).to_numpy()
+        y, patients = frame.loc[keep, OUTCOME].to_numpy(int), frame.loc[keep, pid].to_numpy()
         if not len(y):
             continue
+        ci = bootstrap_ci(y, p[keep], patients, threshold, rng) if with_ci else {}
         rows.append({"group": group, "pairs": len(y), "patients": len(np.unique(patients)), "cases": int(y.sum()),
-                     **point_metrics(y, p[keep], threshold), **bootstrap_ci(y, p[keep], patients, threshold, rng)})
+                     **point_metrics(y, p[keep], threshold), **ci})
     return rows
 
 
-# ==== FAIRNESS BY RACE (CROSS-VALIDATED) ====
-PREDICTION_COLUMNS: list[str] = [pid, "hadm_id", "specimen_id", "race_group", OUTCOME]
+# ==== INTERPRETATION ====
+def logistic_coefficients(model, feature_names: list[str]) -> pd.DataFrame:
+    """ The logistic model's coefficients: change in log-odds per 1 SD of each predictor (SD
+    and mean of the development data, after median imputation), and the matching odds ratio.
+    `missingindicator_<x>` terms are 0/1 flags for a missing value. Race terms compare with
+    White. """
+    imputer, scaler, regression = model.steps[0][1], model.steps[1][1], model.steps[2][1]
+    names = imputer.get_feature_names_out(feature_names)
+    coefficient = regression.coef_[0]
+    table = pd.DataFrame({"term": names, "coefficient_per_sd": coefficient, "odds_ratio_per_sd": np.exp(coefficient),
+                          "development_mean": scaler.mean_, "development_sd": scaler.scale_})
+    intercept = pd.DataFrame({"term": ["intercept"], "coefficient_per_sd": regression.intercept_})
+    return pd.concat([intercept, table.sort_values("coefficient_per_sd", key=abs, ascending=False)], ignore_index=True)
 
 
-def cross_validated_predictions(cohort: pd.DataFrame, predictors: list[str],
-                                chosen: dict[tuple[str, bool], dict[str, object]]) -> pd.DataFrame:
-    """ Out-of-fold predictions for every pair and every variant, using the settings chosen
-    on the random split. Folds are by patient and keep the share of cases about equal. """
-    folds = list(StratifiedGroupKFold(n_splits=CV_FOLDS, shuffle=True, random_state=SEED)
-                 .split(cohort, cohort[OUTCOME].to_numpy(int), groups=cohort[pid]))
-
-    frames = []
-    for name, with_race in VARIANTS:
-        print(f"cross-validation: {name}{' with race' if with_race else ''}", flush=True)
-        X = design_matrix(cohort, model_columns(name, predictors), with_race)
-        target = training_target(name, cohort)
-
-        probability = np.empty(len(cohort))
-        for train_rows, held_out in folds:
-            model = make_model(name, chosen[(name, with_race)]).fit(X.iloc[train_rows], target[train_rows])
-            probability[held_out] = model.predict_proba(X.iloc[held_out])[:, 1]
-
-        frames.append(cohort[PREDICTION_COLUMNS].assign(model=name, with_race=with_race, probability=probability))
-    return pd.concat(frames, ignore_index=True)
+def linear_contributions(model, X_row: pd.DataFrame) -> pd.DataFrame:
+    """ Each term's contribution to one prediction of the logistic model, in log-odds:
+    coefficient x standardized value. They add up (with the intercept) to the prediction's
+    log-odds, so they explain this prediction exactly; they do not show causes. """
+    imputer, scaler, regression = model.steps[0][1], model.steps[1][1], model.steps[2][1]
+    standardized = scaler.transform(imputer.transform(X_row))[0]
+    names = imputer.get_feature_names_out(list(X_row.columns))
+    raw = imputer.transform(X_row)[0]
+    return pd.DataFrame({"term": names, "value": raw, "contribution_log_odds": standardized * regression.coef_[0]})
 
 
-def evaluate_by_race(cv_predictions: pd.DataFrame, rng: np.random.Generator) -> pd.DataFrame:
-    """ Out-of-fold metrics, overall and by race group, for each variant. One threshold per
-    variant for all groups (the one that flags SENSITIVITY_TARGET of all cases), so the groups
-    are compared at the same cut-off. """
+def pick_examples(y: np.ndarray, p: np.ndarray, threshold: float) -> dict[str, int]:
+    """ Row positions of contrasting test examples: the most confident true positive, the
+    most confident false positive, and the case the model scored lowest (most missed). """
+    flagged = p >= threshold
+    candidates = {"most confident true positive": np.where(flagged & (y == 1))[0],
+                  "most confident false positive": np.where(flagged & (y == 0))[0]}
+    examples = {label: int(rows[np.argmax(p[rows])]) for label, rows in candidates.items() if len(rows)}
+    missed = np.where(~flagged & (y == 1))[0]
+    if len(missed):
+        examples["most missed case (false negative)"] = int(missed[np.argmin(p[missed])])
+    return examples
+
+
+def explain_examples(test: pd.DataFrame, X_test: pd.DataFrame, model, threshold: float,
+                     top: int = 8) -> pd.DataFrame:
+    """ The examples of `pick_examples`, each with its largest logistic contributions. """
+    y, p = test[OUTCOME].to_numpy(int), model.predict_proba(X_test)[:, 1]
     rows = []
-    for (name, with_race), frame in cv_predictions.groupby(["model", "with_race"], sort=False):
-        frame = frame.reset_index(drop=True)
-        p = frame["probability"].to_numpy()
-        threshold = threshold_for_sensitivity(frame[OUTCOME].to_numpy(int), p, SENSITIVITY_TARGET)
-        rows += [{"model": name, "with_race": with_race, "threshold": threshold, **row}
-                 for row in evaluate(frame, p, threshold, rng)]
-    return pd.DataFrame(rows)
+    for label, position in pick_examples(y, p, threshold).items():
+        contributions = linear_contributions(model, X_test.iloc[[position]])
+        contributions = contributions.reindex(contributions["contribution_log_odds"].abs()
+                                              .sort_values(ascending=False).index).head(top)
+        rows.append(contributions.assign(example=label, observed=int(y[position]), predicted_probability=p[position],
+                                         threshold=threshold, spo2=test["spo2"].iloc[position],
+                                         sao2=test["sao2"].iloc[position] if "sao2" in test else np.nan))
+    columns = ["example", "observed", "predicted_probability", "threshold", "spo2", "sao2", "term", "value",
+               "contribution_log_odds"]
+    return pd.concat(rows, ignore_index=True)[columns] if rows else pd.DataFrame(columns=columns)
 
 
-# ==== FIGURE ====
+def permutation_importance(model, X: pd.DataFrame, y: np.ndarray, rng: np.random.Generator) -> pd.DataFrame:
+    """ For each predictor, the drop in AUPRC when its values are shuffled across pairs
+    (mean and SD over PERMUTATION_REPEATS). Size only: it does not show direction or cause,
+    and correlated predictors share credit (shuffling one leaves its partner intact). """
+    baseline = average_precision_score(y, model.predict_proba(X)[:, 1])
+    rows = []
+    for column in X.columns:
+        drops = []
+        for _ in range(PERMUTATION_REPEATS):
+            shuffled = X.copy()
+            shuffled[column] = rng.permutation(shuffled[column].to_numpy())
+            drops.append(baseline - average_precision_score(y, model.predict_proba(shuffled)[:, 1]))
+        rows.append({"predictor": column, "auprc_drop_mean": np.mean(drops), "auprc_drop_sd": np.std(drops)})
+    return pd.DataFrame(rows).sort_values("auprc_drop_mean", ascending=False, ignore_index=True)
+
+
+def error_patterns(test: pd.DataFrame, p: np.ndarray, threshold: float) -> pd.DataFrame:
+    """ True/false positives/negatives compared: counts, medians of key measurements, and
+    shares of key 0/1 flags and of Black patients. """
+    flagged, case = p >= threshold, test[OUTCOME].eq(1).to_numpy()
+    outcome = np.select([flagged & case, ~flagged & case, flagged & ~case], ["true positive", "false negative",
+                                                                             "false positive"], "true negative")
+    numeric = [c for c in ERROR_PATTERN_NUMERIC if c in test]
+    flags = [c for c in ERROR_PATTERN_FLAGS if c in test]
+    grouped = test.assign(result=outcome, black=test["race_group"].eq("Black").astype(float)).groupby("result")
+
+    table = grouped.size().rename("pairs").to_frame()
+    table = table.join(grouped[numeric].median().add_prefix("median_"))
+    table = table.join(grouped[[*flags, "black"]].mean().mul(100).round(1).add_suffix("_pct"))
+    order = ["true positive", "false negative", "false positive", "true negative"]
+    return table.reindex([o for o in order if o in table.index]).reset_index()
+
+
+# ==== FIGURES ====
 def plot_curves(predictions: pd.DataFrame) -> plt.Figure:
     """ ROC and precision-recall curves on the random split's test set, models without race. """
     shown = predictions.loc[predictions["split"].eq("random") & ~predictions["with_race"]]
     fig, (roc_ax, pr_ax) = plt.subplots(1, 2, figsize=(12, 5), facecolor=plot_style.SURFACE)
 
+    prevalence = shown[OUTCOME].mean()
     for color, (model, rows) in zip(plot_style.SERIES, shown.groupby("model", sort=False)):
         y, p = rows[OUTCOME].to_numpy(int), rows["probability"].to_numpy()
+        if model == "prevalence":
+            # A constant prediction: the chance diagonal (ROC) and a flat line at the prevalence (PR)
+            roc_ax.plot([0, 1], [0, 1], color=color, linestyle="--", linewidth=1, label=f"{model} (0.50)")
+            pr_ax.plot([0, 1], [prevalence, prevalence], color=color, linestyle="--", linewidth=1,
+                       label=f"{model} ({prevalence:.2f})")
+            continue
         fpr, tpr, _ = roc_curve(y, p)
         precision, recall, _ = precision_recall_curve(y, p)
         roc_ax.plot(fpr, tpr, color=color, label=f"{model} ({roc_auc_score(y, p):.2f})")
         pr_ax.plot(recall, precision, color=color, label=f"{model} ({average_precision_score(y, p):.2f})")
 
-    roc_ax.plot([0, 1], [0, 1], color=plot_style.BASELINE, linewidth=1)
-    pr_ax.axhline(shown[OUTCOME].mean(), color=plot_style.BASELINE, linewidth=1)
+    pairs = len(shown) // shown["model"].nunique()
+    subtitle = f"Test set, random split, models without race; {pairs:,} pairs, prevalence {prevalence:.1%}"
     for ax, x_label, y_label, title in ((roc_ax, "False positive rate", "Sensitivity", "ROC (AUROC)"),
-                                        (pr_ax, "Sensitivity (recall)", "PPV (precision)", "Precision-recall (AUPRC)")):
+                                        (pr_ax, "Sensitivity (recall)", "PPV (precision)",
+                                         "Precision-recall (average precision)")):
         ax.set_xlabel(x_label)
         ax.set_ylabel(y_label)
         plot_style.style_axes(ax, grid="both", value_axis=None)
-        plot_style.set_titles(ax, title, "Test set, random split, models without race")
+        plot_style.set_titles(ax, title, subtitle)
         ax.legend(loc="lower right" if ax is roc_ax else "upper right", frameon=False, fontsize=9,
                   labelcolor=plot_style.TEXT_SECONDARY)
     fig.tight_layout()
     return fig
 
 
+def plot_calibration(predictions: pd.DataFrame, shown_models: list[str]) -> plt.Figure:
+    """ Calibration curves on the random split's test set: observed rate against mean
+    predicted probability in 10 bins of equal size, models without race. """
+    test = predictions.loc[predictions["split"].eq("random") & ~predictions["with_race"]]
+    fig, ax = plot_style.new_figure(width=7, height=6)
+
+    upper = 0.0
+    for color, model in zip(plot_style.SERIES, shown_models):
+        rows = test.loc[test["model"].eq(model)]
+        observed, predicted = calibration_curve(rows[OUTCOME], rows["probability"], n_bins=10, strategy="quantile")
+        ax.plot(predicted, observed, marker="o", color=color,
+                label=f"{model} (Brier {brier_score_loss(rows[OUTCOME], rows['probability']):.4f})")
+        upper = max(upper, predicted.max(), observed.max())
+
+    ax.plot([0, upper], [0, upper], color=plot_style.BASELINE, linewidth=1, linestyle="--")
+    ax.set_xlabel("Mean predicted probability (per bin)")
+    ax.set_ylabel("Observed rate of hidden hypoxemia (per bin)")
+    plot_style.style_axes(ax, grid="both", value_axis=None)
+    plot_style.set_titles(ax, "Calibration (test set, random split)",
+                          "10 bins of equal size; on the dashed line, predictions match observed rates")
+    ax.legend(loc="upper left", frameon=False, fontsize=9, labelcolor=plot_style.TEXT_SECONDARY)
+    fig.tight_layout()
+    return fig
+
+
 # ==== PIPELINE ====
-def run_prediction(table: pd.DataFrame, dictionary: pd.DataFrame) -> tuple[dict[str, pd.DataFrame], plt.Figure]:
-    """ Every p09 output table (keyed by file name) and the curves figure. """
+PREDICTION_COLUMNS: list[str] = [pid, "hadm_id", "specimen_id", "race_group", OUTCOME]
+
+
+def run_prediction(table: pd.DataFrame, dictionary: pd.DataFrame) -> tuple[dict[str, pd.DataFrame], dict[str, plt.Figure]]:
+    """ Every p09 output table (keyed by file name) and figure. """
     rng = np.random.default_rng(SEED)
     cohort = table.loc[table["primary_cohort"].eq(1)].reset_index(drop=True)
     predictors = predictor_columns(dictionary)
 
-    # --- 1. Train / validation / test, for each split ---
-    tuning_rows, metric_rows, prediction_frames = [], [], []
-    chosen: dict[tuple[str, bool], dict[str, object]] = {}  # settings chosen on the random split
+    tuning_rows, metric_rows, development_rows, prediction_frames = [], [], [], []
+    fitted = {}  # random split: (model, with_race) -> (fitted model, threshold, development AUPRC)
     for split_name, split_column in SPLITS.items():
-        parts = {part: cohort.loc[cohort[split_column].eq(part)].reset_index(drop=True)
-                 for part in ("train", "validation", "test")}
-        y = {part: frame[OUTCOME].to_numpy(int) for part, frame in parts.items()}
+        development = cohort.loc[cohort[split_column].isin(["train", "validation"])].reset_index(drop=True)
+        test = cohort.loc[cohort[split_column].eq("test")].reset_index(drop=True)
+        folds = patient_folds(development)
+        y_dev = development[OUTCOME].to_numpy(int)
 
         for name, with_race in VARIANTS:
             print(f"{split_name}: {name}{' with race' if with_race else ''}", flush=True)
             columns = model_columns(name, predictors)
-            X = {part: design_matrix(frame, columns, with_race) for part, frame in parts.items()}
-
-            # Tune on validation, then set the threshold there
-            model, params, tried = tune(name, X["train"], training_target(name, parts["train"]),
-                                        X["validation"], y["validation"])
-            threshold = threshold_for_sensitivity(y["validation"], model.predict_proba(X["validation"])[:, 1],
-                                                  SENSITIVITY_TARGET)
+            X_dev, X_test = design_matrix(development, columns, with_race), design_matrix(test, columns, with_race)
             labels = {"split": split_name, "model": name, "with_race": with_race}
+
+            # --- 1. Select settings and threshold in development (cross-validation by patient) ---
+            params, p_dev, tried = tune(name, X_dev, training_target(name, development), y_dev, folds)
+            threshold = threshold_for_sensitivity(y_dev, p_dev, SENSITIVITY_TARGET)
             tuning_rows += [{**labels, **row, "chosen": row["params"] == str(params)} for row in tried]
+            development_auprc = average_precision_score(y_dev, p_dev)
             if split_name == "random":
-                chosen[(name, with_race)] = params
+                development_rows += [{**labels, "threshold": threshold, **row}
+                                     for row in evaluate(development, p_dev, threshold, rng, with_ci=False)]
 
-            # Evaluate once on test
-            p_test = model.predict_proba(X["test"])[:, 1]
-            metric_rows += [{**labels, "params": str(params), "threshold": threshold, **row}
-                            for row in evaluate(parts["test"], p_test, threshold, rng)]
-            prediction_frames.append(parts["test"][PREDICTION_COLUMNS].assign(**labels, probability=p_test))
+            # --- 2. Refit on all development data; evaluate once on test ---
+            model = make_model(name, params).fit(X_dev, training_target(name, development))
+            p_test = model.predict_proba(X_test)[:, 1]
+            metric_rows += [{**labels, "params": str(params), "threshold": threshold,
+                             "development_auprc": development_auprc, **row}
+                            for row in evaluate(test, p_test, threshold, rng)]
+            prediction_frames.append(test[PREDICTION_COLUMNS].assign(**labels, probability=p_test))
+            if split_name == "random":
+                fitted[(name, with_race)] = (model, threshold, development_auprc)
 
-    # --- 2. Fairness by race: out-of-fold predictions for the whole cohort ---
-    cv_predictions = cross_validated_predictions(cohort, predictors, chosen)
+    # --- 3. Selected model: best development AUPRC among the learned models (random split) ---
+    selected = max((key for key in fitted if key[0] not in REFERENCE_MODELS), key=lambda key: fitted[key][2])
+    metrics = pd.DataFrame(metric_rows)
+    metrics["selected"] = (metrics["split"].eq("random") & metrics["model"].eq(selected[0])
+                           & metrics["with_race"].eq(selected[1]))
+
+    # --- 4. Interpretation on the random split's test set ---
+    test = cohort.loc[cohort["random_split"].eq("test")].reset_index(drop=True)
+    y_test = test[OUTCOME].to_numpy(int)
+    logistic, logistic_threshold, _ = fitted[("logistic", False)]
+    X_test_logistic = design_matrix(test, predictors, with_race=False)
+    selected_model, selected_threshold, _ = fitted[selected]
+    X_test_selected = design_matrix(test, model_columns(selected[0], predictors), selected[1])
+    p_selected = selected_model.predict_proba(X_test_selected)[:, 1]
 
     predictions = pd.concat(prediction_frames, ignore_index=True)
     missing = cohort[predictors].isna().mean().mul(100).round(2)
-    outputs = {"predictors.csv": pd.DataFrame({"predictor": predictors, "missing_pct": missing.to_numpy()}),
-               "tuning.csv": pd.DataFrame(tuning_rows),
-               "metrics.csv": pd.DataFrame(metric_rows),
-               "test_predictions.parquet": predictions,
-               "cv_metrics.csv": evaluate_by_race(cv_predictions, rng),
-               "cv_predictions.parquet": cv_predictions}
-    return outputs, plot_curves(predictions)
+    outputs = {
+        "predictors.csv": pd.DataFrame({"predictor": predictors, "missing_pct": missing.to_numpy()}),
+        "tuning.csv": pd.DataFrame(tuning_rows),
+        "metrics.csv": metrics,
+        "test_predictions.parquet": predictions,
+        "development_by_race.csv": pd.DataFrame(development_rows),
+        "coefficients.csv": logistic_coefficients(logistic, list(X_test_logistic.columns)),
+        "permutation_importance.csv": permutation_importance(selected_model, X_test_selected, y_test, rng)
+            .assign(model=selected[0], with_race=selected[1]),
+        "example_explanations.csv": explain_examples(test, X_test_logistic, logistic, logistic_threshold),
+        "error_patterns.csv": error_patterns(test, p_selected, selected_threshold)
+            .assign(model=selected[0], with_race=selected[1]),
+    }
+    figures = {"curves.png": plot_curves(predictions),
+               "calibration.png": plot_calibration(predictions, ["spo2_only", "logistic", selected[0]])}
+    return outputs, figures
 
 
 def p09_hidden_hypoxemia_prediction(overwrite: bool = False) -> None:
-    """ Fit, tune and evaluate every model, skipped when run on the same code and inputs.
-    `overwrite=True` deletes all previous p09 outputs first. """
+    """ Select, fit and evaluate every model and explain the results, skipped when run on
+    the same code and inputs. `overwrite=True` deletes all previous p09 outputs first. """
 
     # --- Paths (every directory comes from config/paths.yml) ---
     all_paths: dict[str, Path] = load_paths()
@@ -420,24 +578,28 @@ def p09_hidden_hypoxemia_prediction(overwrite: bool = False) -> None:
         print("Rerunning: p09's code or its inputs changed", flush=True)
         delete(out_dir)
 
-    # --- Models ---
-    outputs, figure = run_prediction(load_df(files=str(cohorts_dir / "analysis_table.parquet")),
-                                     load_df(files=str(cohorts_dir / "column_dictionary.csv")))
+    # --- Models and interpretation ---
+    outputs, figures = run_prediction(load_df(files=str(cohorts_dir / "analysis_table.parquet")),
+                                      load_df(files=str(cohorts_dir / "column_dictionary.csv")))
 
     # --- Write (run settings last: marks completion) ---
     out_dir.mkdir(parents=True, exist_ok=True)
     for name, frame in outputs.items():
         write_df(df=frame, write_fp=str(out_dir / name))
-    figure.savefig(out_dir / "curves.png", dpi=150)
-    plt.close(figure)
+    for name, figure in figures.items():
+        figure.savefig(out_dir / name, dpi=150)
+        plt.close(figure)
     save_fingerprint(settings_fp, current)
 
-    # --- Report: overall test metrics, then out-of-fold metrics by race ---
-    overall = outputs["metrics.csv"].query("group == 'Overall'")
-    print(overall[["split", "model", "with_race", "auroc", "auroc_ci_lower", "auroc_ci_upper", "auprc",
-                   "calibration_slope", "sensitivity", "ppv"]].round(3).to_string(index=False), flush=True)
-    print(outputs["cv_metrics.csv"][["model", "with_race", "group", "cases", "auroc", "auprc", "sensitivity",
-                                     "ppv"]].round(3).to_string(index=False), flush=True)
+    # --- Report: overall test metrics, then development results by race ---
+    metrics = outputs["metrics.csv"]
+    print(metrics.query("group == 'Overall'")[[
+        "split", "model", "with_race", "selected", "development_auprc", "auroc", "auroc_ci_lower", "auroc_ci_upper",
+        "auprc", "auprc_ci_lower", "auprc_ci_upper", "brier", "calibration_slope", "sensitivity", "specificity",
+        "ppv", "true_positives", "false_positives", "false_negatives", "true_negatives"]].round(3).to_string(index=False),
+          flush=True)
+    print(outputs["development_by_race.csv"][["model", "with_race", "group", "cases", "auroc", "auprc",
+                                              "sensitivity", "ppv"]].round(3).to_string(index=False), flush=True)
 
 
 if __name__ == "__main__":

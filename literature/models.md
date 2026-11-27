@@ -45,28 +45,30 @@ Outcome: device error = SpO2 − SaO2 (continuous). Each patient contributes man
 | Simple neural network (MLP) | Optional (general method) | A common comparison model for tabular data. Unlikely to beat gradient boosting, but reviewers may expect it |
 | SpO2-only baseline | **Add** | E.g. flag every pair with SpO2 in 88–92%. The other models must beat this to be useful |
 
-**As implemented in p09 (2026-11-25):**
+**As implemented in p09 (updated 2026-11-27 to the course requirements):**
+- Positive class: hidden hypoxemia. Unit: one SpO2–SaO2 pair. Index time: the ABG draw.
 - Data: the primary cohort, all races. Predictors: only columns with role `bedside` (known
   before the ABG); never `from_abg`, `after_abg` (e.g. COVID-19 discharge codes) or outcomes.
-- Models: SpO2-only logistic baseline, logistic regression, elastic net, random forest,
-  XGBoost; each (except the baseline) without and with race as a predictor.
-- Tuning: small grids on the validation set, chosen by AUPRC. No class weights or
-  resampling, so probabilities stay calibrated.
-- Threshold: set on validation to catch 80% of cases (reasoned; no paper fixes a target),
-  then sensitivity, specificity and PPV reported on test.
-- Test metrics: AUROC, AUPRC, Brier, calibration slope, observed vs mean predicted rate;
-  95% CIs by bootstrapping patients; overall and by race group. Random split primary,
-  temporal split secondary.
-- `xgboost_sao2` (`[SaO2Prediction2025]`): predicts SaO2, then P(SaO2 < 88%) assuming
-  normal prediction errors (0 when SpO2 < 88%). It learns from every pair's SaO2, not only
-  the ~2% positive labels.
-- Fairness by race: the test set has too few cases per group (e.g. 5 in Black patients), so
-  every model is also fit in 5-fold cross-validation by patient over the whole primary
-  cohort; the out-of-fold predictions are compared across race groups at one common
-  threshold (80% sensitivity overall).
-- First real run (2026-11-25, local dry run): XGBoost AUROC 0.90, AUPRC 0.26 vs SpO2-only
-  0.85 / 0.10; race adds nothing. Most of the error is within-patient noise (Aim 1), which
-  likely caps how well hidden hypoxemia can be predicted.
+- Models: a training-prevalence reference, the SpO2-only logistic baseline, logistic
+  regression (the interpretable model), elastic net, random forest, XGBoost, and
+  `xgboost_sao2` (`[SaO2Prediction2025]`: predicts SaO2, then P(SaO2 < 88%), 0 when
+  SpO2 < 88%). Each learned model is fit without and with race: the planned sensitivity
+  analysis.
+- Selection in development data only (train + validation): each setting is scored by
+  5-fold cross-validation by patient; best mean fold AUPRC kept. The threshold (80% of
+  development cases flagged; reasoned, no paper fixes a target) comes from that setting's
+  out-of-fold predictions. Then refit on all of development; the test set is used once.
+  The selected model is the learned variant with the best development AUPRC.
+- Test metrics: AUROC, AUPRC (average precision), Brier, calibration slope and curve,
+  confusion matrix, sensitivity, specificity, PPV; 95% CIs by bootstrapping test patients;
+  overall and by race group. Random split primary, temporal split secondary.
+- Interpretation: logistic coefficients per 1 SD (White reference), permutation importance
+  of the selected model on test, three explained test examples (logistic contributions),
+  error patterns of the selected model, and race groups within development (out-of-fold),
+  where there are more cases than in test.
+- First real run (2026-11-25, before these changes): XGBoost AUROC 0.90, AUPRC 0.26 vs
+  SpO2-only 0.85 / 0.10; race adds nothing. Most of the error is within-patient noise
+  (Aim 1), which likely caps how well hidden hypoxemia can be predicted.
 
 ## Evaluation practices the literature points to
 
