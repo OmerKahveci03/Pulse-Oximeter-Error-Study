@@ -17,6 +17,11 @@ Analyses (literature/models.md)
    a Brown-Forsythe test (Valbuena2022 reported more noise, not only bias, in Black patients).
 6. COVID check: hidden hypoxemia by anchor_year_group with and without a COVID-19 admission
    (p07's covid_admission), which explains its rise in 2020-2022.
+7. True saturation at each displayed SpO2 (88-100%), by race: the mean SaO2 and the hidden
+   hypoxemia rate, with 95% CIs from resampling patients. The clinician's view, as in
+   Sjoding2020 and Wong2021: "when the monitor shows 90%, what is the true value?". It
+   conditions on the displayed SpO2, so the error's trend across SpO2 partly reflects that
+   selection, not only device behavior.
 
 Covariates are the published candidates in CANDIDATE_COVARIATES that are missing in at most
 30% of the primary cohort (Mettler2024's rule). pO2 is left out on purpose: it nearly
@@ -34,8 +39,8 @@ indicators (Wong2021) as a sensitivity analysis.
 Outputs (association_dir from config/paths.yml; reads cohorts_dir)
 -------
 covariates.csv, fit_sizes.csv (pairs, cases and COVID pairs each fit kept), bland_altman.csv,
-bland_altman.png, hidden_hypoxemia_rates.csv, coefficients.csv, residual_spread_by_race.csv,
-covid_check.csv, run_settings.json
+hidden_hypoxemia_rates.csv, coefficients.csv, residual_spread_by_race.csv, covid_check.csv,
+saturation_by_spo2.csv, saturation_by_spo2.png, run_settings.json
 """
 
 from __future__ import annotations
@@ -67,6 +72,12 @@ from project_config import load_paths
 # ==== SETTINGS ====
 REFERENCE_RACE: str = "White"
 Z_95: float = 1.96
+
+# Saturation at each displayed SpO2: 88% is where hidden hypoxemia becomes possible
+SPO2_LEVELS: range = range(88, 101)
+PLOTTED_RACES: list[str] = ["White", "Black"]  # other groups: too few pairs per SpO2 level (CSV has all)
+N_BOOTSTRAP: int = 1000
+SEED: int = 5720
 
 # Published covariate candidates and their evidence (literature/clinical_variables.md)
 CANDIDATE_COVARIATES: dict[str, str] = {
@@ -136,24 +147,72 @@ def bland_altman_by_race(cohorts: dict[str, pd.DataFrame]) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
-def plot_bland_altman(agreement: pd.DataFrame) -> plt.Figure:
-    """ Bias with its 95% limits of agreement for each race group, primary cohort. """
-    rows = agreement.loc[agreement["cohort"].eq("primary") & agreement["race_group"].ne("Overall")]
-    overall = agreement.loc[agreement["cohort"].eq("primary") & agreement["race_group"].eq("Overall")].iloc[0]
+def _patient_bootstrap_mean(values: np.ndarray, patients: np.ndarray,
+                            rng: np.random.Generator) -> tuple[float, float]:
+    """ 95% CI of the mean of `values` over pairs, resampling patients (each with all their
+    pairs), so repeated pairs from one patient don't make the interval too narrow. """
+    frame = pd.DataFrame({"value": values, "patient": patients}).groupby("patient")["value"].agg(["sum", "count"])
+    sums, counts = frame["sum"].to_numpy(), frame["count"].to_numpy()
+    chosen = rng.integers(0, len(sums), size=(N_BOOTSTRAP, len(sums)))
+    means = sums[chosen].sum(axis=1) / counts[chosen].sum(axis=1)
+    return float(np.quantile(means, 0.025)), float(np.quantile(means, 0.975))
 
-    fig, ax = plot_style.new_figure(width=8, height=5)
-    x = np.arange(len(rows))
-    ax.errorbar(x, rows["bias"], yerr=[rows["bias"] - rows["loa_lower"], rows["loa_upper"] - rows["bias"]],
-                fmt="o", color=plot_style.ACCENT, ecolor=plot_style.ACCENT, capsize=6, markersize=7)
-    ax.axhline(0, color=plot_style.BASELINE, linewidth=1)
-    ax.axhline(overall["bias"], color=plot_style.TEXT_MUTED, linewidth=1, linestyle="--")
 
-    ax.set_xticks(x, [f"{race}\n{pairs:,} pairs" for race, pairs in zip(rows["race_group"], rows["pairs"])])
-    ax.set_ylabel("SpO2 - SaO2 (percentage points)")
-    plot_style.style_axes(ax)
-    plot_style.set_titles(ax, "Pulse oximeter bias by race",
-                          f"Mean bias with 95% limits of agreement; dashed line: overall bias "
-                          f"{overall['bias']:.2f}")
+def saturation_by_spo2(primary: pd.DataFrame) -> pd.DataFrame:
+    """ For each race group and each displayed SpO2 in SPO2_LEVELS: pairs, patients, the mean
+    true SaO2 and the hidden hypoxemia rate (share with SaO2 < 88%), each with a 95% CI. """
+    rng = np.random.default_rng(SEED)
+    displayed = primary["spo2"].round()
+    rows = []
+    for race in RACE_ORDER:
+        for level in SPO2_LEVELS:
+            pairs = primary.loc[primary["race_group"].eq(race) & displayed.eq(level)]
+            if pairs.empty:
+                continue
+            patients = pairs[pid].to_numpy()
+            sao2 = pairs["sao2"].to_numpy(float)
+            hidden = pairs["hidden_hypoxemia"].to_numpy(float) * 100
+            sao2_low, sao2_high = _patient_bootstrap_mean(sao2, patients, rng)
+            rate_low, rate_high = _patient_bootstrap_mean(hidden, patients, rng)
+            rows.append({"race_group": race, "spo2": level, "pairs": len(pairs), "patients": len(np.unique(patients)),
+                         "mean_sao2": sao2.mean(), "mean_sao2_ci_lower": sao2_low, "mean_sao2_ci_upper": sao2_high,
+                         "hidden_hypoxemia_pct": hidden.mean(), "hidden_hypoxemia_ci_lower": rate_low,
+                         "hidden_hypoxemia_ci_upper": rate_high})
+    return pd.DataFrame(rows)
+
+
+def plot_saturation_by_spo2(by_spo2: pd.DataFrame) -> plt.Figure:
+    """ A: mean true SaO2 at each displayed SpO2; B: the hidden hypoxemia rate there. One
+    line per race in PLOTTED_RACES, shaded 95% CIs. """
+    fig, (sao2_ax, rate_ax) = plt.subplots(1, 2, figsize=(12, 5), facecolor=plot_style.SURFACE)
+
+    for color, race in zip(plot_style.SERIES, PLOTTED_RACES):
+        rows = by_spo2.loc[by_spo2["race_group"].eq(race)]
+        label = f"{race} ({rows['pairs'].sum():,} pairs)"
+        sao2_ax.plot(rows["spo2"], rows["mean_sao2"], marker="o", markersize=4, color=color, label=label)
+        sao2_ax.fill_between(rows["spo2"], rows["mean_sao2_ci_lower"], rows["mean_sao2_ci_upper"],
+                             color=color, alpha=0.15, linewidth=0)
+        rate_ax.plot(rows["spo2"], rows["hidden_hypoxemia_pct"], marker="o", markersize=4, color=color, label=label)
+        rate_ax.fill_between(rows["spo2"], rows["hidden_hypoxemia_ci_lower"], rows["hidden_hypoxemia_ci_upper"],
+                             color=color, alpha=0.15, linewidth=0)
+
+    # Where a perfect oximeter would put the mean
+    levels = list(SPO2_LEVELS)
+    sao2_ax.plot(levels, levels, color=plot_style.BASELINE, linestyle="--", linewidth=1, label="SaO2 = SpO2")
+    rate_ax.set_ylim(bottom=0)
+
+    for ax, y_label, title, subtitle in (
+            (sao2_ax, "Mean true SaO2 (%)", "A. True saturation at each displayed SpO2",
+             "Mean with 95% CI (patients resampled); below the dashed line, the oximeter reads high"),
+            (rate_ax, "Pairs with SaO2 < 88% (%)", "B. Hidden hypoxemia at each displayed SpO2",
+             "Share of pairs whose true saturation is below 88%, with 95% CI")):
+        ax.set_xticks(levels)
+        ax.set_xlabel("Displayed SpO2 (%), rounded")
+        ax.set_ylabel(y_label)
+        plot_style.style_axes(ax, grid="both", value_axis=None)
+        plot_style.set_titles(ax, title, subtitle)
+        ax.legend(loc="upper left" if ax is sao2_ax else "upper right", frameon=False, fontsize=9,
+                  labelcolor=plot_style.TEXT_SECONDARY)
     fig.tight_layout()
     return fig
 
@@ -320,12 +379,13 @@ def fit_size(frame: pd.DataFrame, cohort: str, analysis: str) -> dict[str, objec
 
 
 def run_association(table: pd.DataFrame) -> tuple[dict[str, pd.DataFrame], plt.Figure]:
-    """ Every p08 output table (keyed by file name) and the Bland-Altman figure. """
+    """ Every p08 output table (keyed by file name) and the saturation-by-SpO2 figure. """
     cohorts = analysis_cohorts(table)
 
-    # --- 1-2. Descriptive ---
+    # --- 1-2, 7. Descriptive ---
     agreement = bland_altman_by_race(cohorts)
     rates = hidden_hypoxemia_rates(cohorts)
+    by_spo2 = saturation_by_spo2(cohorts["primary"])
 
     # --- 3-5. Models: same covariates in every cohort, chosen on the primary cohort ---
     covariates = select_covariates(cohorts["primary"])
@@ -354,8 +414,9 @@ def run_association(table: pd.DataFrame) -> tuple[dict[str, pd.DataFrame], plt.F
                "hidden_hypoxemia_rates.csv": rates,
                "coefficients.csv": coefficients,
                "residual_spread_by_race.csv": spread,
-               "covid_check.csv": covid_check(table)}
-    return outputs, plot_bland_altman(agreement)
+               "covid_check.csv": covid_check(table),
+               "saturation_by_spo2.csv": by_spo2}
+    return outputs, plot_saturation_by_spo2(by_spo2)
 
 
 def p08_error_association(overwrite: bool = False) -> None:
@@ -387,7 +448,7 @@ def p08_error_association(overwrite: bool = False) -> None:
     out_dir.mkdir(parents=True, exist_ok=True)
     for name, frame in outputs.items():
         write_df(df=frame, write_fp=str(out_dir / name))
-    figure.savefig(out_dir / "bland_altman.png", dpi=150)
+    figure.savefig(out_dir / "saturation_by_spo2.png", dpi=150)
     plt.close(figure)
     save_fingerprint(settings_fp, current)
 
