@@ -57,6 +57,16 @@ Outcome: device error = SpO2 − SaO2 (continuous). Each patient contributes man
 - Test metrics: AUROC, AUPRC, Brier, calibration slope, observed vs mean predicted rate;
   95% CIs by bootstrapping patients; overall and by race group. Random split primary,
   temporal split secondary.
+- `xgboost_sao2` (`[SaO2Prediction2025]`): predicts SaO2, then P(SaO2 < 88%) assuming
+  normal prediction errors (0 when SpO2 < 88%). It learns from every pair's SaO2, not only
+  the ~2% positive labels.
+- Fairness by race: the test set has too few cases per group (e.g. 5 in Black patients), so
+  every model is also fit in 5-fold cross-validation by patient over the whole primary
+  cohort; the out-of-fold predictions are compared across race groups at one common
+  threshold (80% sensitivity overall).
+- First real run (2026-11-25, local dry run): XGBoost AUROC 0.90, AUPRC 0.26 vs SpO2-only
+  0.85 / 0.10; race adds nothing. Most of the error is within-patient noise (Aim 1), which
+  likely caps how well hidden hypoxemia can be predicted.
 
 ## Evaluation practices the literature points to
 
