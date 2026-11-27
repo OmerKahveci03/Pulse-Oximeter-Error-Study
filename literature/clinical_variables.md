@@ -83,9 +83,8 @@ category.
 - `[Valbuena2022]` removed SaO2 and SpO2 < 70% to reduce "mislabeling a venous blood gas as
   an arterial blood gas or data entry error".
 - `[Matos2024]` (BOLD) keeps only saturations 70–100%.
-- Oximeter accuracy is tested only over SaO2 70–100% (ISO 80601-2-61, adopted by FDA's 2013
-  guidance), so SpO2 below 70% is outside the devices' validated range. The ISO standard
-  still needs a saved reference.
+- Oximeter accuracy is tested only over SaO2 70–100% (`[ISO80601]`, adopted by FDA's 2013
+  guidance), so SpO2 below 70% is outside the devices' validated range.
 
 *Cost:* genuine SaO2 values below 70% in very sick patients are dropped too. Report the
 number dropped (from `cleaning_changes.csv`) as a limitation. `[Sato2025]`'s looser SaO2
