@@ -6,8 +6,8 @@ Cohorts (0/1 columns; filter on them downstream)
 primary_cohort     every pair with the SpO2 at most PRIMARY_WINDOW_MINS (10) minutes before
                    the ABG (Sjoding2020, Valbuena2022, Fawzy2022, Sato2025). The main cohort
                    for both aims; repeated pairs per patient are handled in the models
-wong_cohort        the first pair of each admission with the SpO2 at most WONG_WINDOW_MINS (5)
-                   minutes before the ABG (Wong2021, BOLD). Sensitivity analysis
+wong_cohort        the first pair of each admission with an SpO2 >= 88% at most WONG_WINDOW_MINS
+                   (5) minutes before the ABG, as Wong2021 defined it. Sensitivity analysis
 race_known         race_group is not "Unknown". Required for every comparison between race
                    groups; Unknown is not a group (Wong2021, Sjoding2020)
 
@@ -33,6 +33,7 @@ cohorts_dir/analysis_table.parquet   the p06 table plus the cohort and split col
 cohorts_dir/column_dictionary.csv    p06's dictionary plus the new columns
 cohorts_dir/patient_splits.csv       one row per patient with both splits
 cohorts_dir/exclusion_flow.csv       pairs, patients and outcomes left after each step
+cohorts_dir/literature_comparison.csv  our counts under published MIMIC-IV cohort definitions
 cohorts_dir/table_one.csv            one row per patient (first primary pair), known race, by race
 cohorts_dir/run_settings.json
 """
@@ -49,7 +50,7 @@ from consts import pid
 from data_utilities.Analysis.table_one import table_one
 from data_utilities.FileHandling.io import load_df, write_df
 from p04_extract_study_cohort import TIMEDIFF_MINS
-from p06_generate_variables_outcomes import ADMISSION, Dictionary, _flag
+from p06_generate_variables_outcomes import ADMISSION, HIDDEN_HYPOXEMIA_SPO2_MIN, Dictionary, _flag
 from pipeline_utils import delete, fingerprint, is_current, save_fingerprint
 from project_config import load_paths
 
@@ -66,6 +67,17 @@ RACE_ORDER: list[str] = ["White", "Black", "Hispanic", "Asian", "Other"]
 
 # ICD-10 COVID-19 (U07.1), stored without the dot in MIMIC
 COVID_ICD10: str = "U071"
+
+# Published MIMIC-IV cohort sizes to check ours against (literature/papers.md). Both papers
+# used MIMIC-IV releases ending in 2019, so ours is also counted for anchor years to 2019.
+WONG_RACES: list[str] = ["Asian", "Black", "Hispanic", "White"]
+YEARS_TO_2019: list[str] = ["2008 - 2010", "2011 - 2013", "2014 - 2016", "2017 - 2019"]
+PUBLISHED_MIMIC_IV: dict[str, tuple[str, int]] = {
+    "Wong2021": ("hospital encounters: first ABG with an SpO2 >= 88% in the 5 min before; "
+                 "Asian, Black, Hispanic or White (Table 1)", 4353),
+    "Matos2024 (BOLD)": ("pairs: first per hospitalization, SpO2 in the 5 min before, saturations 70-100% "
+                         "(breakdown from a summary of the paper)", 4921),
+}
 
 # Left out of Table 1: race is the grouping; the same-specimen co-oximetry values and blood
 # gas hemoglobin are missing for about 95% of pairs or more (hematology hemoglobin is kept)
@@ -87,18 +99,21 @@ TEMPORAL_SPLITS: dict[str, str] = {
 
 
 # ==== COHORTS ====
+def first_pair_per_admission(table: pd.DataFrame, eligible: pd.Series) -> pd.Series:
+    """ True for the earliest eligible pair of each admission (ties broken by specimen). """
+    first = table.loc[eligible].sort_values(["abg_time", "specimen_id"]).groupby(ADMISSION, sort=False).head(1)
+    return pd.Series(table.index.isin(first.index), index=table.index)
+
+
 def add_cohort_flags(table: pd.DataFrame, d: Dictionary) -> None:
     """ The 0/1 cohort columns described in the module docstring. """
 
     # --- Primary: every pair with the SpO2 within the primary window ---
     table["primary_cohort"] = _flag(table["spo2_minutes_before_abg"].le(PRIMARY_WINDOW_MINS))
 
-    # --- Wong2021: first pair of each admission within its 5-minute window (ties broken by specimen) ---
-    first_pairs = table.loc[table["spo2_minutes_before_abg"].le(WONG_WINDOW_MINS)]\
-        .sort_values(["abg_time", "specimen_id"])\
-        .groupby(ADMISSION, sort=False)\
-        .head(1)
-    table["wong_cohort"] = _flag(pd.Series(table.index.isin(first_pairs.index), index=table.index))
+    # --- Wong2021: first pair of each admission with an SpO2 >= 88% in the 5 minutes before ---
+    qualifying = table["spo2_minutes_before_abg"].le(WONG_WINDOW_MINS) & table["spo2"].ge(HIDDEN_HYPOXEMIA_SPO2_MIN)
+    table["wong_cohort"] = _flag(first_pair_per_admission(table, qualifying))
 
     # --- Race recorded ---
     table["race_known"] = _flag(table["race_group"].ne(UNKNOWN_RACE))
@@ -107,8 +122,9 @@ def add_cohort_flags(table: pd.DataFrame, d: Dictionary) -> None:
           f"1 if the SpO2 is at most {PRIMARY_WINDOW_MINS:g} min before the ABG, else 0 (every such pair)",
           "pairs", f"<= {PRIMARY_WINDOW_MINS:g} min", "Sjoding2020, Valbuena2022, Fawzy2022, Sato2025")
     d.add("wong_cohort", "metadata",
-          f"1 for the first pair of each admission with the SpO2 at most {WONG_WINDOW_MINS:g} min before, else 0",
-          "pairs", f"first pair per admission, <= {WONG_WINDOW_MINS:g} min", "Wong2021, Matos2024")
+          f"1 for the first pair of each admission with an SpO2 >= {HIDDEN_HYPOXEMIA_SPO2_MIN:g}% at most "
+          f"{WONG_WINDOW_MINS:g} min before, else 0",
+          "pairs", f"first qualifying pair per admission, <= {WONG_WINDOW_MINS:g} min", "Wong2021")
     d.add("race_known", "metadata", f"1 if race_group is not {UNKNOWN_RACE}, else 0; required for race comparisons",
           "encounters", "admission", "Wong2021, Sjoding2020")
 
@@ -188,11 +204,17 @@ def add_split_columns(table: pd.DataFrame, splits: pd.DataFrame, d: Dictionary) 
 # ==== REPORTING ====
 def exclusion_flow(table: pd.DataFrame) -> pd.DataFrame:
     """ Pairs, patients, admissions and hidden hypoxemia left after each cohort step. """
+    primary, reassuring = table["primary_cohort"].eq(1), table["spo2"].ge(HIDDEN_HYPOXEMIA_SPO2_MIN)
     steps: list[tuple[str, pd.Series]] = [
         (f"Pairs with SpO2 <= {TIMEDIFF_MINS} min before the ABG", pd.Series(True, index=table.index)),
-        (f"Primary cohort: SpO2 <= {PRIMARY_WINDOW_MINS:g} min before the ABG", table["primary_cohort"].eq(1)),
-        ("Primary cohort, race known (race comparisons)", table["primary_cohort"].eq(1) & table["race_known"].eq(1)),
-        (f"Wong cohort: first pair per admission, SpO2 <= {WONG_WINDOW_MINS:g} min", table["wong_cohort"].eq(1)),
+        (f"Primary cohort: SpO2 <= {PRIMARY_WINDOW_MINS:g} min before the ABG", primary),
+        ("Primary cohort, race known (race comparisons)", primary & table["race_known"].eq(1)),
+        (f"Primary cohort, SpO2 >= {HIDDEN_HYPOXEMIA_SPO2_MIN:g}% (hidden hypoxemia possible; prediction)",
+         primary & reassuring),
+        (f"Primary cohort, SpO2 >= {HIDDEN_HYPOXEMIA_SPO2_MIN:g}%, race known", primary & reassuring
+         & table["race_known"].eq(1)),
+        (f"Wong cohort: first pair per admission with SpO2 >= {HIDDEN_HYPOXEMIA_SPO2_MIN:g}% "
+         f"<= {WONG_WINDOW_MINS:g} min before", table["wong_cohort"].eq(1)),
         ("Wong cohort, race known", table["wong_cohort"].eq(1) & table["race_known"].eq(1)),
     ]
 
@@ -205,6 +227,25 @@ def exclusion_flow(table: pd.DataFrame) -> pd.DataFrame:
                      "admissions": kept["hadm_id"].nunique(),
                      "hidden_hypoxemia": int(kept["hidden_hypoxemia"].sum()),
                      "hidden_hypoxemia_pct": round(100 * kept["hidden_hypoxemia"].mean(), 2) if len(kept) else 0.0})
+    return pd.DataFrame(rows)
+
+
+def literature_comparison(table: pd.DataFrame) -> pd.DataFrame:
+    """ Our counts under each published MIMIC-IV cohort definition, for all years and for
+    anchor years up to 2019 (the published releases' range). A check that our pairing finds
+    a cohort of the size others found. anchor_year_group is fixed per patient, so the cut at
+    2019 is approximate. """
+    to_2019 = table["anchor_year_group"].isin(YEARS_TO_2019)
+    within_5_min = table["spo2_minutes_before_abg"].le(WONG_WINDOW_MINS)
+    ours = {"Wong2021": table["wong_cohort"].eq(1) & table["race_group"].isin(WONG_RACES),
+            "Matos2024 (BOLD)": first_pair_per_admission(table, within_5_min)}
+
+    rows = []
+    for source, (definition, published) in PUBLISHED_MIMIC_IV.items():
+        ours_to_2019 = int((ours[source] & to_2019).sum())
+        rows.append({"source": source, "definition": definition, "published_mimic_iv": published,
+                     "ours_all_years": int(ours[source].sum()), "ours_to_2019": ours_to_2019,
+                     "ratio_to_2019": round(ours_to_2019 / published, 2)})
     return pd.DataFrame(rows)
 
 
@@ -260,6 +301,7 @@ def build_cohorts(table: pd.DataFrame,
             "column_dictionary.csv": full_dictionary,
             "patient_splits.csv": splits,
             "exclusion_flow.csv": exclusion_flow(table),
+            "literature_comparison.csv": literature_comparison(table),
             "table_one.csv": build_table_one(table, full_dictionary)}
 
 
@@ -305,6 +347,7 @@ def p07_build_cohorts(overwrite: bool = False) -> None:
     # --- Report ---
     table = outputs["analysis_table.parquet"]
     print(outputs["exclusion_flow.csv"].to_string(index=False), flush=True)
+    print(outputs["literature_comparison.csv"].drop(columns="definition").to_string(index=False), flush=True)
 
     # Splits as the models will see them: within the primary cohort
     primary = table.loc[table["primary_cohort"].eq(1)]

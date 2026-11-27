@@ -6,8 +6,9 @@ ABG draw; every predictor is known before it.
 
 Data
 ----
-The primary cohort from p07 (every pair with the SpO2 <= 10 min before the ABG), all races.
-Predictors are the columns whose role is `bedside`. Values from the ABG's own specimen
+The primary cohort from p07 (every pair with the SpO2 <= 10 min before the ABG), all races,
+restricted to a displayed SpO2 >= 88%: only those readings can be hidden hypoxemia, and the
+question is whether such a reassuring reading can be trusted (Wong2021). Predictors are the columns whose role is `bedside`. Values from the ABG's own specimen
 (`from_abg`), discharge codes (`after_abg`, e.g. COVID-19) and the outcomes are never
 predictors. Splits are by patient (p07): development = train + validation, test held out.
 The random split is the primary analysis; the temporal split (later years as test) is a
@@ -484,7 +485,13 @@ PREDICTION_COLUMNS: list[str] = [pid, "hadm_id", "specimen_id", "race_group", OU
 def run_prediction(table: pd.DataFrame, dictionary: pd.DataFrame) -> tuple[dict[str, pd.DataFrame], dict[str, plt.Figure]]:
     """ Every p09 output table (keyed by file name) and figure. """
     rng = np.random.default_rng(SEED)
-    cohort = table.loc[table["primary_cohort"].eq(1)].reset_index(drop=True)
+
+    # Only a reassuring reading (SpO2 >= 88%) can be hidden hypoxemia, and whether such a
+    # reading can be trusted is the question (Wong2021 used the same restriction)
+    primary = table.loc[table["primary_cohort"].eq(1)]
+    cohort = primary.loc[primary["spo2"].ge(HIDDEN_HYPOXEMIA_SPO2_MIN)].reset_index(drop=True)
+    print(f"Cohort: {len(cohort):,} of {len(primary):,} primary pairs have SpO2 >= {HIDDEN_HYPOXEMIA_SPO2_MIN:g}% "
+          f"({cohort[pid].nunique():,} patients, {int(cohort[OUTCOME].sum()):,} cases)", flush=True)
     predictors = predictor_columns(dictionary)
 
     tuning_rows, metric_rows, development_rows, prediction_frames = [], [], [], []

@@ -7,6 +7,8 @@ Analyses (literature/models.md)
    method for several pairs per patient (BlandAltman2007).
 2. Hidden hypoxemia rate by race (Wong2021). Wilson 95% CIs on the Wong cohort, where each
    admission contributes one pair; plain counts on the primary cohort.
+   Every hidden hypoxemia analysis (2, 4, 6) uses only pairs with SpO2 >= 88%, the only ones
+   that can be hidden hypoxemia (Wong2021); the error analyses (1, 3, 5) use every pair.
 3. Error models, race (reference White) plus covariates:
    - linear regression: the naive baseline, treating pairs as independent
    - linear mixed model, random intercept per patient: the main model (BlandAltman2007)
@@ -64,6 +66,7 @@ from statsmodels.tools.sm_exceptions import ConvergenceWarning
 from consts import pid
 from data_utilities.Analysis import plot_style
 from data_utilities.FileHandling.io import load_df, write_df
+from p06_generate_variables_outcomes import HIDDEN_HYPOXEMIA_SPO2_MIN
 from p07_build_cohorts import RACE_ORDER
 from pipeline_utils import delete, fingerprint, is_current, save_fingerprint
 from project_config import load_paths
@@ -217,12 +220,20 @@ def plot_saturation_by_spo2(by_spo2: pd.DataFrame) -> plt.Figure:
     return fig
 
 
+def reassuring(frame: pd.DataFrame) -> pd.DataFrame:
+    """ Pairs whose displayed SpO2 is at least 88%. Only these can be hidden hypoxemia, so
+    every hidden hypoxemia rate and model uses them (as Wong2021 did); the error analyses
+    keep every pair, since the error is meaningful at any SpO2. """
+    return frame.loc[frame["spo2"].ge(HIDDEN_HYPOXEMIA_SPO2_MIN)]
+
+
 def hidden_hypoxemia_rates(cohorts: dict[str, pd.DataFrame]) -> pd.DataFrame:
-    """ Cases and rate per race group. Wilson CIs only for the Wong cohort, whose pairs are
-    independent (one per admission); CIs on repeated pairs would be too narrow. """
+    """ Cases and rate per race group among pairs with SpO2 >= 88%. Wilson CIs only for the
+    Wong cohort, whose pairs are independent (one per admission); CIs on repeated pairs
+    would be too narrow. """
     rows = []
     for name in ("wong", "primary"):
-        for race, group in _race_groups(cohorts[name]):
+        for race, group in _race_groups(reassuring(cohorts[name])):
             cases, pairs = int(group["hidden_hypoxemia"].sum()), len(group)
             low, high = proportion_confint(cases, pairs, method="wilson") if name == "wong" and pairs else (np.nan, np.nan)
             rows.append({"cohort": name, "race_group": race, "pairs": pairs, "cases": cases,
@@ -250,7 +261,7 @@ def model_frame(cohort: pd.DataFrame,
     missing value is filled with the cohort median and flagged by a `<covariate>_missing`
     0/1 term instead (Wong2021). """
 
-    columns = [pid, "race_group", "error", "hidden_hypoxemia", *covariates]
+    columns = [pid, "race_group", "spo2", "error", "hidden_hypoxemia", *covariates]
     frame = cohort[columns].copy()
     terms = list(covariates)
 
@@ -311,8 +322,9 @@ def fit_models(frame: pd.DataFrame, terms: list[str]) -> tuple[pd.DataFrame, obj
     gee = smf.gee(f"error ~ {predictors}", groups=groups, data=frame,
                   cov_struct=sm.cov_struct.Exchangeable(), family=sm.families.Gaussian()).fit()
 
-    # --- GEE logistic on hidden hypoxemia: odds ratios ---
-    gee_logit = smf.gee(f"hidden_hypoxemia ~ {predictors}", groups=groups, data=frame,
+    # --- GEE logistic on hidden hypoxemia (pairs with SpO2 >= 88% only): odds ratios ---
+    eligible = reassuring(frame)
+    gee_logit = smf.gee(f"hidden_hypoxemia ~ {predictors}", groups=eligible[pid], data=eligible,
                         cov_struct=sm.cov_struct.Exchangeable(), family=sm.families.Binomial()).fit()
 
     fits = [
@@ -348,9 +360,9 @@ def residual_spread_by_race(frame: pd.DataFrame, mixed) -> pd.DataFrame:
 
 # ==== COVID CHECK ====
 def covid_check(table: pd.DataFrame) -> pd.DataFrame:
-    """ Hidden hypoxemia in the primary cohort by anchor_year_group, split by whether the
-    admission has a COVID-19 diagnosis. """
-    counts = table.loc[table["primary_cohort"].eq(1)]\
+    """ Hidden hypoxemia in the primary cohort (SpO2 >= 88%) by anchor_year_group, split by
+    whether the admission has a COVID-19 diagnosis. """
+    counts = reassuring(table.loc[table["primary_cohort"].eq(1)])\
         .groupby(["anchor_year_group", "covid_admission"])\
         .agg(pairs=(pid, "size"), patients=(pid, "nunique"), cases=("hidden_hypoxemia", "sum"))\
         .reset_index()
