@@ -180,11 +180,17 @@ and their findings conflict:
 Keys used in `config/study_variables.yml`: `[TwoCentre]`, `[SepsisED]`, `[CovidICU]`,
 `[PerfusionIndex]`, `[Reviews]`, `[ECMO]`.
 
-- `[TwoCentre]` Two-centre observational study: temperature, oximeter model and skin colour predicted
-  bias. https://ourarchive.otago.ac.nz/esploro/outputs/journalArticle/A-two-centre-observational-study-of/9926515256801891
-- `[SepsisED]` Sepsis/septic shock in the ED: acidosis, hyperlactatemia, anemia and vasoactive drugs did
-  not change accuracy (bias) but worsened precision (spread).
-  https://www.ncbi.nlm.nih.gov/pmc/articles/PMC2876142/
+- `[TwoCentre]` Ebmeier SJ, Barker M, Bacon M, et al. A two centre observational study of simultaneous
+  pulse oximetry and arterial oxygen saturation recordings in intensive care unit patients. *Anaesth
+  Intensive Care* 2018;46(3):297–303. doi:10.1177/0310057X1804600307. 404 adult ICU patients; no overall
+  bias, limits of agreement ±4.4%; temperature, oximeter model and skin colour predicted bias.
+  https://ourarchive.otago.ac.nz/esploro/outputs/journalArticle/A-two-centre-observational-study-of/9926515256801891
+  (Verified: citation and abstract, 2026-11-27.)
+- `[SepsisED]` Wilson BJ, Cowan HJ, Lord JA, Zuege DJ, Zygun DA. The accuracy of pulse oximetry in emergency
+  department patients with severe sepsis and septic shock: a retrospective cohort study. *BMC Emerg Med*
+  2010;10:9. doi:10.1186/1471-227X-10-9. Mean SpO2 − SaO2 2.75% (SD 3.1); acidosis, hyperlactatemia, anemia
+  and vasoactive drugs did not change accuracy (bias) but worsened precision (spread).
+  https://www.ncbi.nlm.nih.gov/pmc/articles/PMC2876142/ (Verified: citation and abstract, 2026-11-27.)
 - `[CovidICU]` COVID-19 ICU: the PaO2/FiO2 ratio and mechanical ventilation were associated with the
   size of the SpO2 − SaO2 gap. https://link.springer.com/article/10.1007/s10877-022-00959-2
 - `[PerfusionIndex]` ICU perfusion index: a higher perfusion index only marginally improved agreement.
