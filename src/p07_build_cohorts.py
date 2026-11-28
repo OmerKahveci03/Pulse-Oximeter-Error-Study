@@ -203,7 +203,8 @@ def add_split_columns(table: pd.DataFrame, splits: pd.DataFrame, d: Dictionary) 
 
 # ==== REPORTING ====
 def exclusion_flow(table: pd.DataFrame) -> pd.DataFrame:
-    """ Pairs, patients, admissions and hidden hypoxemia left after each cohort step. """
+    """ Pairs, patients, admissions and hidden hypoxemia left after each cohort step: as pairs,
+    and as patients with at least one hidden hypoxemia pair. """
     primary, reassuring = table["primary_cohort"].eq(1), table["spo2"].ge(HIDDEN_HYPOXEMIA_SPO2_MIN)
     steps: list[tuple[str, pd.Series]] = [
         (f"Pairs with SpO2 <= {TIMEDIFF_MINS} min before the ABG", pd.Series(True, index=table.index)),
@@ -221,12 +222,17 @@ def exclusion_flow(table: pd.DataFrame) -> pd.DataFrame:
     rows: list[dict[str, object]] = []
     for step, keep in steps:
         kept = table.loc[keep]
+        patients = kept[pid].nunique()
+        patients_with_case = kept.loc[kept["hidden_hypoxemia"].eq(1), pid].nunique()
         rows.append({"step": step,
                      "pairs": len(kept),
-                     "patients": kept[pid].nunique(),
+                     "patients": patients,
                      "admissions": kept["hadm_id"].nunique(),
                      "hidden_hypoxemia": int(kept["hidden_hypoxemia"].sum()),
-                     "hidden_hypoxemia_pct": round(100 * kept["hidden_hypoxemia"].mean(), 2) if len(kept) else 0.0})
+                     "hidden_hypoxemia_pct": round(100 * kept["hidden_hypoxemia"].mean(), 2) if len(kept) else 0.0,
+                     "patients_with_hidden_hypoxemia": patients_with_case,
+                     "patients_with_hidden_hypoxemia_pct": round(100 * patients_with_case / patients, 2)
+                     if patients else 0.0})
     return pd.DataFrame(rows)
 
 

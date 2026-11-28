@@ -12,6 +12,7 @@ summaries only. Check the full text before quoting numbers that are not marked a
 | Wong2021 | eICU, MIMIC-III, MIMIC-IV, Emory, Grady | SpO2 ≥ 88% with SaO2 < 88% (**same as this project**) |
 | Valbuena2022 | Veterans Health Administration, general wards | SaO2 < 88% with SpO2 ≥ 92% |
 | Fawzy2022 | Johns Hopkins, COVID-19 | Studied overestimation and treatment delay |
+| Parr2024 | Meta-analysis, 15 studies, 207,464 inpatients | SaO2 ≤ 88% with SpO2 > 88% at minimum |
 | Gottlieb2022 | MIMIC-IV | Studied SpO2 − SaO2 discrepancy and oxygen delivery |
 | Matos2024 (BOLD) | eICU, MIMIC-III, MIMIC-IV; saturations 70–100% only | Dataset, no single definition |
 | Mettler2024 | eICU (discovery), MIMIC-IV (validation) | SaO2 70–89% with SpO2 92–98% (controls: SaO2 ≥ 90%) |
@@ -56,14 +57,27 @@ read, not necessarily absent from the paper.
 - **Citation:** Sjoding MW, Dickson RP, Iwashyna TJ, Gay SE, Valley TS. *N Engl J Med*
   2020;383(25):2477–2478.
 - **Link:** https://pmc.ncbi.nlm.nih.gov/articles/PMC7808260/
-- **Data:** University of Michigan inpatients on supplemental oxygen (2020), plus a
-  multicenter ICU cohort from 178 hospitals (2014–2015).
-- **Findings:** Black patients had roughly three times the rate of occult hypoxemia of
-  White patients. Summaries give different exact percentages, so take them from the letter itself.
+- **Data:**
+  - University of Michigan adult inpatients on supplemental oxygen (January–July 2020):
+    10,789 paired measures from 1,333 White and 276 Black patients.
+  - Multicenter ICU cohort, 178 hospitals (2014–2015; eICU): 37,308 pairs from 7,342 White
+    and 1,050 Black patients.
+  - Pairs within 10 minutes; ABGs with co-oximetry only.
+- **Findings** (occult hypoxemia per measurement, SaO2 < 88% with SpO2 92–96%, unadjusted):
+  - Michigan: Black 88/749 = 11.7% (95% CI 8.5–16.0) vs White 99/2,778 = 3.6% (2.7–4.7).
+    Adjusted for age, sex and cardiovascular SOFA: 11.4% (7.6–15.2) vs 3.6% (2.5–4.6).
+  - Multicenter: Black 160/939 = 17.0% (12.2–23.3) vs White 546/8,795 = 6.2% (5.4–7.1).
+  - Headline: "Black patients had nearly three times the frequency of occult hypoxemia that
+    was not detected by pulse oximetry as White patients."
+  - The letter itself says the clinical significance "is unknown", but reliance on oximetry
+    "to triage patients and adjust supplemental oxygen levels may place Black patients at
+    increased risk for hypoxemia".
 - **Implications for this project:** This is the paper that started the field and
   motivates the research question. Its narrower SpO2 range (92–96%) is a good
-  sensitivity-analysis definition.
-- **Verified:** abstract and secondary summaries.
+  sensitivity-analysis definition. Its rates are per measurement within SpO2 92–96%, so
+  they are higher than rates over all readings ≥ 88% (ours, Wong2021).
+- **Verified:** full letter text, author manuscript on PMC (2026-11-28). The article has a
+  correction (N Engl J Med 2021;385(26):2496) that was not read; check it before quoting.
 
 ### [Wong2021] Discrepancies Between Pulse Oximetry and Arterial Oxygen Saturation by Race and Ethnicity, and Association With Organ Dysfunction and Mortality
 - **Citation:** Wong AI, et al. *JAMA Netw Open* 2021;4(11):e2131674.
@@ -106,6 +120,35 @@ read, not necessarily absent from the paper.
   supports this project's COVID-19 finding (COVID admissions hold ~28% of the cases).
 - **Verified:** Methods (pairing, occult hypoxemia definition, no saturation filter);
   findings from the abstract.
+
+### [Parr2024] Racial and Ethnic Disparities in Occult Hypoxemia Prevalence and Clinical Outcomes Among Hospitalized Patients: A Systematic Review and Meta-analysis
+- **Citation:** Parr NJ, Beech EH, Young S, Valley TS. *J Gen Intern Med*
+  2024;39(13):2543–2553. doi:10.1007/s11606-024-08852-1. PMID 39020232.
+- **Link:** https://pmc.ncbi.nlm.nih.gov/articles/PMC11436614/
+- **Data:** 15 studies, 732,505 paired measurements from 207,464 hospitalized patients.
+  Occult hypoxemia at minimum SaO2 ≤ 88% with SpO2 > 88%, pairs within ±10 minutes.
+- **Findings** (random-effects pooled prevalence, Results and Table 2):
+  - Patients with at least one occult hypoxemia reading: Black 9.5% (95% CI 4.7–18.3),
+    Asian/Latinx/Indigenous/multiracial/other 8.9% (4.0–18.4), White 6.4% (3.3–11.8).
+  - Per measurement: Black 6.0% (3.9–9.3), other groups 3.4% (1.4–8.1), White 2.5% (1.5–4.3).
+  - Prevalence ratio vs White: Black 1.67 (1.47–1.90); other groups 1.39 (1.19–1.64).
+  - Clinical outcomes were described, not pooled; evidence on outcome disparities was judged
+    "insufficient to make firm conclusions". Studies it reports: occult hypoxemia and
+    mortality, adjusted OR 1.36 (1.03–1.80) in ICU patients (Henry 2022, N = 26,603);
+    recognition of COVID-19 treatment eligibility about 2 h later for Black patients (Fawzy2022).
+  - Pooled bias (Discussion, Table 3, separate set of 11 studies): Black patients 1.16 points
+    (0.27–2.06) in recent data vs White 0.44 (−0.22 to 1.09).
+- **No national or annual count:** the review gives none, and none was found by search on
+  2026-11-28. Population figures should be stated as prevalence among monitored inpatients,
+  not as patients per year.
+- **Limitations stated:** prevalence "moderately inconsistent" across studies (prediction
+  interval for Black patients 1.0–52.3%); all prevalence studies at moderate risk of bias;
+  no outpatient studies; self-identified race as a proxy.
+- **Implications for this project:** The best-sourced statement of how common the problem
+  is, for the report's significance section and the opening slide: roughly 1 in 16 White
+  and 1 in 10 Black hospitalized patients with paired readings had occult hypoxemia. Our
+  per-measurement rate (2.2%) is a little below its pooled rates (2.5% White, 6.0% Black).
+- **Verified:** full text on PMC (2026-11-28).
 
 ### [Gottlieb2022] Assessment of Racial and Ethnic Differences in Oxygen Supplementation Among Patients in the ICU
 - **Citation:** Gottlieb ER, Ziegler J, Morley K, Rush B, Celi LA. *JAMA Intern Med*
@@ -335,4 +378,6 @@ pipeline depends on them):
 - BOLD: the reason for the 70–100% range, and whether it includes vasopressors.
 - Martins2024 and SaO2Prediction2025 full texts (publisher logins).
 - Papers using GEE or mixed models specifically on SpO2 − SaO2 error.
+- Sjoding2020 correction (N Engl J Med 2021;385(26):2496): what it changed.
+- A sourced national or annual count of patients with occult hypoxemia (none found 2026-11-28).
 - Work on pairing direction (SpO2 before vs after the ABG) and window-size sensitivity.
