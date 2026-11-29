@@ -146,8 +146,10 @@ read, not necessarily absent from the paper.
   no outpatient studies; self-identified race as a proxy.
 - **Implications for this project:** The best-sourced statement of how common the problem
   is, for the report's significance section and the opening slide: roughly 1 in 16 White
-  and 1 in 10 Black hospitalized patients with paired readings had occult hypoxemia. Our
-  per-measurement rate (2.2%) is a little below its pooled rates (2.5% White, 6.0% Black).
+  and 1 in 10 Black hospitalized patients with paired readings had occult hypoxemia. Ours
+  (p07 exclusion_flow.csv, primary cohort with SpO2 ≥ 88%): 2.2% of pairs and 3.9% of
+  patients (375 of 9,622), a little below its pooled rates (pairs 2.5% White, 6.0% Black;
+  patients 6.4% White, 95% CI 3.3–11.8) but within the White patient-level CI.
 - **Verified:** full text on PMC (2026-11-28).
 
 ### [Gottlieb2022] Assessment of Racial and Ethnic Differences in Oxygen Supplementation Among Patients in the ICU
