@@ -11,6 +11,7 @@ format:
     height: 900
     margin: 0.06
     slide-number: c/t
+    menu: false
     transition: fade
     transition-speed: fast
     embed-resources: true
@@ -222,30 +223,32 @@ Now the main question, prediction. I compared two models against a baseline. The
 Here is the main result on the test set, for the baseline and the two models. SpO2 alone already ranks readings well, AUROC 0.87, because the outcome hinges on readings just above 88. Both models do better: AUPRC rises from 0.22 to about 0.30, against 0.02 by chance, though the confidence intervals overlap. The models rank alike, but the right panel shows calibration: the logistic regression's predicted risks match reality, slope about 1, while the XGBoost model selected by my rule is too extreme, 0.60. So for the clinical question: bedside data can point to readings worth checking, but can't replace the blood gas, and the logistic regression is the one I'd use.
 :::
 
-## One missed case shows the model's blind spot
+## What the model learned, and where it fails
 
 <p class="eyebrow section-tag">7 · Interpretation</p>
 
 :::: {.columns}
+::: {.column width="52%" .figure-panel}
+![](images/odds_ratios.png){fig-alt="Logistic regression odds ratios for hidden hypoxemia. Raise risk: any vasopressor 1.85, previous pair's error 1.27 per 2.6 points, FiO2 1.26 per 18%. Lower risk: hemoglobin 0.82 per 1.8 g/dL, age 0.79 per 15 years, previous SaO2 0.74 per 2.8 points, invasive ventilation 0.56, SpO2 0.40 per 2.9 points." height="640px"}
+:::
 ::: {.column width="48%"}
-::: {.card .accent}
-<p class="small">Held-out test patient, logistic regression</p>
-<p>SpO₂ <b>100%</b> · true SaO₂ <b>71%</b></p>
-<p class="stat">risk 0.004</p>
-<p class="small">A 29-point error, missed. The maximal SpO₂ <b>lowered</b> the risk (−0.9 log-odds), and there was <b>no previous ABG</b> to signal a misreading oximeter.</p>
-:::
-:::
-::: {.column width="52%"}
-**What it teaches:** the model leans on two things, a reading **close to 88%** and **this patient's previous misreading** (the top two in permutation importance; the logistic coefficients point the same way).
+<p class="eyebrow">Risk is higher when…</p>
 
-So it cannot see a large error at a high reading in a patient with no earlier blood gas.
+1. **The reading is close to 88%**: a small error is enough to hide hypoxemia
+2. **This patient's oximeter misread before**: the error repeats
+3. **The patient is sicker**: vasopressors, more oxygen
 
-<p class="small">The supporting aim agrees: most of the error changes from one reading to the next (SD 2.80 within vs 1.52 between patients), which no bedside variable anticipates. Contributions explain the prediction, not the cause.</p>
+::: {.card .accent style="margin-top:0.6em"}
+<p><b>Blind spot:</b> a large error at a high reading, with no earlier ABG</p>
+<p class="small">SpO₂ 100%, true SaO₂ 71% → risk 0.004. Missed cases: median SpO₂ 98% vs 90% caught.</p>
+:::
+
+<p class="small">Logistic regression, adjusted for each other. Associations, not causes.</p>
 :::
 ::::
 
 ::: notes
-One prediction shows what the model learned. This held-out patient had an SpO2 of 100 and a true saturation of 71, a 29-point error, and the model gave a risk of 0.004. Its explanation shows why: the maximal reading pushed the risk down, and there was no earlier blood gas to show this oximeter misreads. The model relies on readings near 88 and on a previous misreading, so it is blind to big errors at high readings. That matches the first aim: most of the error changes reading to reading, which no bedside variable can anticipate.
+What did the model learn? The chart shows the logistic regression's biggest effects. The reading itself dominates: each 3 points higher cuts the odds by more than half, so readings close to 88 are the risky ones. Next, a patient whose oximeter misread before, with a larger previous error or a lower previous saturation, is at higher risk, and so are sicker patients, on vasopressors or more oxygen. These are associations, not causes. Where does it fail? It can only catch misreadings that leave a trace. The misses are large errors at high readings: for example, an SpO2 of 100 with a true saturation of 71, risk 0.004, in a patient with no earlier blood gas. That matches the first aim: most of the error changes from reading to reading, and no bedside variable can see it coming.
 :::
 
 ## Takeaways {background-color="#14213D" .dark-slide}
