@@ -1,0 +1,274 @@
+---
+title: "Pulse Oximeter Error and Hidden Hypoxemia in the ICU"
+subtitle: "Associated clinical factors and prediction from bedside data in MIMIC-IV"
+author: "Omer Kahveci · CAI 5720 Final Project · Group 8"
+date: "December 1, 2026"
+date-format: "MMMM D, YYYY"
+format:
+  revealjs:
+    theme: [default, theme.scss]
+    width: 1600
+    height: 900
+    margin: 0.06
+    slide-number: c/t
+    transition: fade
+    transition-speed: fast
+    embed-resources: true
+    title-slide-attributes:
+      data-background-color: "#14213D"
+---
+
+## The pulse oximeter estimates oxygen through the skin
+
+<p class="eyebrow section-tag">1 · Clinical importance</p>
+
+:::: {.columns}
+::: {.column width="42%"}
+![](images/pulse_oximeter.png){fig-alt="A fingertip pulse oximeter clipped on a finger, showing SpO2 97% and pulse 72." height="620px"}
+:::
+::: {.column width="58%"}
+- **Arterial oxygen saturation (SaO₂):** the share of hemoglobin in arterial blood that is carrying oxygen
+- **The pulse oximeter** clips on a fingertip and **uses light beams** to estimate it non-invasively and continuously: **SpO₂** [FDA]
+- **The arterial blood gas (ABG)** measures SaO₂ directly in the lab: **more accurate**, but it needs an arterial puncture, a lab analysis and time, so it is **costlier** and only intermittent
+- **Why it matters:** low blood oxygen (hypoxemia) is "potentially life-threatening". Across 117 ICUs, ICU mortality was **27%** with hypoxemia vs **12%** without, and **51%** when severe [SRLF 2018]
+:::
+::::
+
+::: notes
+SaO2 is the share of hemoglobin in arterial blood carrying oxygen. The pulse oximeter estimates it continuously through the fingertip; that's SpO2. The blood gas measures it directly: more accurate, but it needs an arterial puncture and a lab, so it's costlier and only done now and then. And it matters: in 117 ICUs, patients with low oxygen died more than twice as often, 27 versus 12%.
+:::
+
+## When the oximeter reads high, hypoxemia hides
+
+<p class="eyebrow section-tag">1 · Clinical importance</p>
+
+:::: {.columns}
+::: {.column width="30%"}
+::: {.card}
+<p class="small">The monitor shows</p>
+<p class="stat">92%</p>
+<p class="small">SpO₂ · looks reassuring</p>
+:::
+<div style="height:0.5em"></div>
+::: {.card .accent}
+<p class="small">The blood gas shows</p>
+<p class="stat">85%</p>
+<p class="small">SaO₂ · hypoxemia</p>
+:::
+:::
+::: {.column width="70%"}
+**Device error** = SpO₂ − SaO₂, positive when the oximeter overestimates
+
+**Hidden hypoxemia:** SpO₂ ≥ 88% while SaO₂ < 88% [Wong 2021]. Found in **6.4%** of White and **9.5%** of Black hospitalized patients with paired readings (15 studies, 207,464 patients) [Parr 2024]; linked to organ dysfunction and death [Wong 2021]
+
+**Question:** can bedside data flag reassuring readings that hide hypoxemia, so the clinician knows when to draw an ABG? **Outcome:** hidden hypoxemia (positive class)
+
+**Supporting aim:** which clinical variables are associated with the device error?
+
+<p class="small">Unit: one SpO₂–SaO₂ pair · Index time: the ABG draw, using only data recorded before it · User: the bedside clinician deciding whether to trust the reading or draw an ABG</p>
+:::
+::::
+
+::: notes
+The device error is SpO2 minus SaO2, positive when the oximeter reads high. When it reads high, a reassuring 92 can hide a true 85. That's hidden hypoxemia: SpO2 at least 88, SaO2 below 88. A meta-analysis found it in about 1 in 16 White and 1 in 10 Black hospitalized patients, and it's linked to organ dysfunction and death. So my question is: can bedside data flag the reassuring readings that hide hypoxemia, so a clinician knows when to draw a blood gas? The outcome is hidden hypoxemia. A supporting aim asks which clinical variables are associated with the error itself.
+:::
+
+## 26,009 paired readings from 9,771 ICU patients
+
+<p class="eyebrow section-tag">2 · Dataset and cohort</p>
+
+:::: {.columns}
+::: {.column width="64%"}
+::: {.funnel}
+::: {.step}
+[364,627 patients]{.bar .light}
+[MIMIC-IV 3.1, Beth Israel Deaconess, Boston, 2008–2022]{.label}
+:::
+::: {.step}
+[65,366 patients]{.bar .light}
+[with an ICU stay]{.label}
+:::
+::: {.step}
+[15,061 patients]{.bar .light}
+[with an ABG and an SpO₂ in the 30 min before it]{.label}
+:::
+::: {.step}
+[26,009 pairs · 9,771 patients]{.bar .accent}
+[**primary cohort:** SpO₂ ≤ 10 min before the ABG; saturations 70–100%]{.label}
+:::
+::: {.step}
+[21,279 pairs · 8,218 patients]{.bar .light}
+[Aim 1: race recorded]{.label}
+:::
+::: {.step}
+[25,332 pairs · 9,622 patients]{.bar .light}
+[Aim 2: SpO₂ ≥ 88% (hidden hypoxemia possible)]{.label}
+:::
+:::
+:::
+::: {.column width="36%"}
+::: {.card .dark}
+<p class="stat mid">570 pairs</p>
+<p class="small">with hidden hypoxemia, in 375 patients: 2.2% of pairs, 3.9% of patients</p>
+:::
+<div style="height:0.5em"></div>
+::: {.card}
+<p class="small">Matches published MIMIC-IV cohorts (Wong 2021, BOLD) within 15–25%. Credentialed PhysioNet access; downloaded November 7, 2026.</p>
+:::
+:::
+::::
+
+::: notes
+The data are MIMIC-IV 3.1: 365,000 patients, 65,000 with an ICU stay. 15,000 had a blood gas with an oximeter reading in the 30 minutes before it. The primary cohort keeps pairs within 10 minutes: 26,009 pairs from 9,771 patients, 570 of them hidden hypoxemia. Aim 1 uses pairs with race recorded; Aim 2 uses readings of 88 or more, the only ones that can be hidden hypoxemia. The cohort matches published MIMIC cohorts.
+:::
+
+## Features chosen from the literature, all recorded before the ABG
+
+<p class="eyebrow section-tag">3 · Feature selection and cleaning</p>
+
+| Group | Predictors (33 for prediction) | Evidence |
+|---|---|---|
+| Device reading | SpO₂ | Wong 2021 |
+| Demographics | age, sex | Martins 2024, Sato 2025 |
+| Vital signs (≤ 10 min) | heart rate, respiratory rate, MAP, temperature, FiO₂ | Sato 2025, Mettler 2024, Gottlieb 2022 |
+| Body size | weight, height, BMI | Sato 2025 |
+| Daily labs (≤ 24 h) | hemoglobin, creatinine, albumin, bilirubin | Mettler 2024, Martins 2024 |
+| Previous ABG | SaO₂, PaO₂, pCO₂, pH, lactate, hemoglobin, carboxy- and methemoglobin; previous error and outcome | Variables: Mettler 2024. Taking them from the *previous* ABG: our addition, to avoid leakage |
+| Treatment at the draw | 5 vasopressors, any vasopressor, invasive and non-invasive ventilation | Sato 2025 |
+
+<p class="small"><b>Selection:</b> fixed in advance from the literature, not searched in the data, which avoids selecting on noise; each value is the latest <b>strictly before</b> the ABG. <b>Aim 1</b> uses race + 15 published covariates missing in ≤ 30% of pairs [Mettler 2024]. <b>Cleaning:</b> units harmonized, duplicates dropped, saturations 70–100% and published vital-sign ranges; nothing imputed before modeling.</p>
+
+::: notes
+Every predictor was chosen in advance from published studies of oximeter error, not by searching the data, which avoids selecting on noise. There are 33 for prediction: the reading itself, demographics, vital signs, body size, labs, the previous blood gas, and treatments running at the draw, each the latest value before the blood gas. One honest note: the literature measures blood-gas values on the same sample, which would leak the answer, so I took them from the previous blood gas instead; that part is my addition. The association aim uses a smaller set: race plus 15 published covariates with little missing data. Cleaning harmonized units, dropped duplicates and used published plausible ranges.
+:::
+
+## The error is mostly noise; clinical factors shift it slightly
+
+<p class="eyebrow section-tag">4 · Supporting aim: association with device error</p>
+
+:::: {.columns}
+::: {.column width="34%"}
+<p class="stat">+1.36</p>
+<p class="small">mean bias, SpO₂ − SaO₂ (95% limits −4.9 to 7.6)</p>
+<p class="stat mid" style="margin-top:0.6em">2.80 vs 1.52</p>
+<p class="small">SD within vs between patients: most of the error changes reading to reading</p>
+::: {.card style="margin-top:0.6em"}
+<p class="small"><b>Why COVID-19 is a variable:</b> hidden hypoxemia rose in 2020–2022. COVID-19 admissions were <b>4%</b> of pairs (927) but held <b>22%</b> of hidden hypoxemia cases (94 of 429). So it is adjusted for here and balanced across the data split, but never a predictor: it is coded at discharge.</p>
+:::
+:::
+::: {.column width="66%"}
+<p style="margin-top:0">All numbers on this slide: <b>21,279 pairs · 8,218 patients</b> (primary cohort, race recorded)</p>
+
+| Variable | Per | Error, points (95% CI) |
+|---|---|---:|
+| Temperature | 1 °C lower | +0.26 (0.19 to 0.33) |
+| pCO₂ | 10 mmHg higher | +0.20 (0.14 to 0.25) |
+| COVID-19 admission | yes vs no | +0.79 (0.44 to 1.15) |
+| FiO₂ | 10% higher | −0.10 (−0.12 to −0.07) |
+| Invasive ventilation | yes vs no | −0.16 (−0.28 to −0.03) |
+| Black race | vs White | +0.66 (0.47 to 0.86) |
+
+<p class="small">Linear mixed model, random intercept per patient, all variables adjusted for each other; a missing value is set to the median and flagged with its own 0/1 term. Associations, not causes.</p>
+:::
+::::
+
+::: notes
+First, the supporting aim: what drives the error itself. On average the oximeter reads 1.4 points high, but within a patient the error varies more from reading to reading than between patients, so most of it is noise. Everything on this slide uses the same 21,279 pairs from 8,218 patients. Adjusted for each other, the oximeter overestimates more in colder patients, with higher carbon dioxide, with COVID-19, and in Black patients, by about two-thirds of a point. Higher oxygen and ventilation go with less error. COVID-19 is in the model because hidden hypoxemia jumped in 2020 to 2022: COVID admissions were only 4% of pairs but held 22% of the cases. So I adjust for it here and balanced it across the train and test split, but it's never a predictor, because the diagnosis is coded at discharge. These effects are small next to the noise, and they're associations, not causes. If asked whether this is fragile: with complete cases only, plain regression, GEE, one pair per admission, or without COVID patients, the race effect stays between 0.66 and 0.89 and temperature between 0.26 and 0.37.
+:::
+
+## Methods: two models and a baseline, tested on unseen patients
+
+<p class="eyebrow section-tag">5 · Prediction: models and evaluation</p>
+
+:::: {.columns}
+::: {.column width="50%"}
+::: {.card}
+<h3>Compared on the same data</h3>
+
+- **Baseline:** SpO₂ alone (logistic regression); plus a prevalence reference
+- **Model 1 · logistic regression** on all 33 predictors: simple and interpretable
+- **Model 2 · XGBoost** predicting SaO₂, converted to the risk that SaO₂ < 88%: selected by development AUPRC
+
+<p class="small">All three models use the same patients, splits and outcome; random forest and elastic net were also fitted and performed alike.</p>
+:::
+:::
+::: {.column width="50%"}
+::: {.card}
+<h3>Evaluation kept separate</h3>
+
+- **Split by patient**, 70/15/15: no patient in both training and test. **Stratified** by whether the patient ever had hidden hypoxemia (rare) and ever had a COVID-19 admission (28% of cases), so each part has a similar case rate
+- Tuning, imputation and the alarm threshold all set **within development data** (5-fold cross-validation by patient)
+- **Test set used once:** 3,823 pairs, 1,465 patients, 78 cases
+- Every predictor recorded **strictly before** the ABG; same-specimen values, later data and discharge codes excluded
+:::
+:::
+::::
+
+::: notes
+Now the main question, prediction. I compared two models against a baseline. The baseline is SpO2 alone, what a clinician sees today. Model 1 is logistic regression on 33 predictors chosen from the literature, simple and interpretable. Model 2 is XGBoost predicting the true saturation, which won on development data. To keep the evaluation honest, patients were split so no one is in both training and test, stratified by whether they ever had hidden hypoxemia, because it's rare, and ever had a COVID admission, because those hold over a quarter of the cases; that way each part gets a similar case rate; all tuning, imputation and the threshold were set by cross-validation within development data; and the test set was used once. Every predictor comes from before the blood gas, so nothing leaks from the answer.
+:::
+
+## Main result: bedside data beat SpO₂ alone, modestly
+
+<p class="eyebrow section-tag">6 · Prediction: results on the test set</p>
+
+![](images/performance.png){fig-alt="Test-set AUROC, AUPRC and calibration slope for four models. AUROC: prevalence reference 0.50, SpO2 only 0.87, logistic regression 0.91, XGBoost predicting SaO2 0.90. AUPRC: 0.02, 0.22, 0.30, 0.31, against chance 0.02. Calibration slope: SpO2 only 1.28, logistic regression 1.02, XGBoost 0.60, against an ideal of 1." width="100%"}
+
+<p class="small">Test set: 3,823 pairs, 1,465 patients, 78 cases (prevalence 2.0%). Lines: 95% CI from 1,000 bootstrap resamples of patients. Random forest, elastic net and plain XGBoost scored like logistic regression.</p>
+
+**What it means:** bedside data beat SpO₂ alone (AUPRC 0.22 → 0.30, against 0.02 by chance), but all learned models rank alike and only **logistic regression's risks are well calibrated** (slope ≈ 1). Bedside data can point to readings worth checking, not replace the ABG.
+
+::: notes
+Here is the main result on the test set, for the baseline and the two models. SpO2 alone already ranks readings well, AUROC 0.87, because the outcome hinges on readings just above 88. Both models do better: AUPRC rises from 0.22 to about 0.30, against 0.02 by chance, though the confidence intervals overlap. The models rank alike, but the right panel shows calibration: the logistic regression's predicted risks match reality, slope about 1, while the XGBoost model selected by my rule is too extreme, 0.60. So for the clinical question: bedside data can point to readings worth checking, but can't replace the blood gas, and the logistic regression is the one I'd use.
+:::
+
+## One missed case shows the model's blind spot
+
+<p class="eyebrow section-tag">7 · Interpretation</p>
+
+:::: {.columns}
+::: {.column width="48%"}
+::: {.card .accent}
+<p class="small">Held-out test patient, logistic regression</p>
+<p>SpO₂ <b>100%</b> · true SaO₂ <b>71%</b></p>
+<p class="stat">risk 0.004</p>
+<p class="small">A 29-point error, missed. The maximal SpO₂ <b>lowered</b> the risk (−0.9 log-odds), and there was <b>no previous ABG</b> to signal a misreading oximeter.</p>
+:::
+:::
+::: {.column width="52%"}
+**What it teaches:** the model leans on two things, a reading **close to 88%** and **this patient's previous misreading** (the top two in permutation importance; the logistic coefficients point the same way).
+
+So it cannot see a large error at a high reading in a patient with no earlier blood gas.
+
+<p class="small">The supporting aim agrees: most of the error changes from one reading to the next (SD 2.80 within vs 1.52 between patients), which no bedside variable anticipates. Contributions explain the prediction, not the cause.</p>
+:::
+::::
+
+::: notes
+One prediction shows what the model learned. This held-out patient had an SpO2 of 100 and a true saturation of 71, a 29-point error, and the model gave a risk of 0.004. Its explanation shows why: the maximal reading pushed the risk down, and there was no earlier blood gas to show this oximeter misreads. The model relies on readings near 88 and on a previous misreading, so it is blind to big errors at high readings. That matches the first aim: most of the error changes reading to reading, which no bedside variable can anticipate.
+:::
+
+## Takeaways {background-color="#14213D" .dark-slide}
+
+:::: {.columns}
+::: {.column width="33%"}
+<p class="stat">1</p>
+The oximeter's error is **small on average but noisy**; larger in patients who are cold, hypercapnic, have COVID-19 or are Black.
+:::
+::: {.column width="33%"}
+<p class="stat">2</p>
+Bedside data **beat SpO₂ alone** (AUPRC 0.22 → 0.30) but cannot replace a blood gas: most flags would be false alarms.
+:::
+::: {.column width="34%"}
+<p class="stat">3</p>
+Readings of **88–92% warrant an ABG**; if a model is used, the calibrated logistic regression.
+:::
+::::
+
+<p style="margin-top:1em"><b style="color:#F4A261">The limitation that matters most:</b> one hospital, and risk drifts over time. Tested on 2020–2022 patients, the models still ranked well (AUROC 0.87–0.88) but underestimated risk: 5.0% occurred, the selected model predicted 2.6% and logistic regression 4.0%. Before any use it would need external validation and recalibration.</p>
+
+Thank you. Questions?
+
+::: notes
+To sum up: the oximeter's error is small on average but noisy. Bedside data help, but can't replace a blood gas, and readings between 88 and 92 deserve a confirming one. The limitation that most affects this conclusion: it's one hospital, and the risk shifts over time. When I tested on the COVID years, the models still ranked patients well, but underestimated risk: 5% actually occurred, and they predicted 2.6 to 4%. So before anyone used it, it would need validation at other hospitals and recalibration. Thank you.
+:::

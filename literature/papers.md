@@ -319,6 +319,41 @@ random-effect variance for precision.
   version in force. No finalization notice found; check the FDA guidance search before citing.
 - **Verified:** FDA guidance page and press release.
 
+### [SRLF2018] Hypoxemia in the ICU: prevalence, treatment, and outcome
+- **Citation:** SRLF Trial Group. *Ann Intensive Care* 2018;8:82.
+  doi:10.1186/s13613-018-0424-4. PMID 30105416. Correction: *Ann Intensive Care* 2019;9:10
+  (not read).
+- **Link:** https://pmc.ncbi.nlm.nih.gov/articles/PMC6089859/
+- **Data:** 1-day point-prevalence study, 117 ICUs in 7 French-speaking countries, spring
+  2016; 1,604 patients (SPECTRUM, NCT02722031).
+- **Definition:** hypoxemia = PaO2/FiO2 ≤ 300 mmHg; mild 201–300, moderate 101–200, severe
+  ≤ 100 (SpO2/FiO2 via the Rice equation when PaO2 was missing). Not an SaO2 threshold.
+- **Findings:**
+  - Background: "Hypoxemia is frequent and potentially life-threatening in critically ill
+    patients."
+  - 54% of patients hypoxemic (95% CI 51–56%).
+  - ICU mortality 12% non-hypoxemic vs 27% hypoxemic (Results, Outcomes). By severity
+    (Table 3): mild 21.3%, moderate 28.5%, severe 50.7%. The abstract gives 26% for moderate.
+  - Adjusted hazard ratio vs mild: moderate 1.38 (1.00–1.90), severe 2.65 (1.69–4.15).
+- **Implications for this project:** sourced statement of why low oxygen matters, for the
+  opening slide. Associations, and defined by PaO2/FiO2, so say so when quoting it.
+- **Verified:** first half of the PMC full text (abstract, background, methods, results
+  through Table 5), 2026-11-30.
+
+### [FDAPulseOx] FDA: Pulse Oximeters (device information page)
+- **Citation:** U.S. Food and Drug Administration. Pulse Oximeters. Content current as of
+  January 6, 2025.
+- **Link:** https://www.fda.gov/medical-devices/products-and-medical-procedures/pulse-oximeters
+- **Content used:** a pulse oximeter "is usually placed on a fingertip and uses light beams
+  to estimate the oxygen saturation of the blood". From its February 2021 safety
+  communication: accuracy can be affected by "poor circulation, skin pigmentation, skin
+  thickness, skin temperature, current tobacco use, and use of fingernail polish".
+- **Not on the page:** red/infrared wavelengths, healthy-volunteer testing, ARMS values. The
+  draft guidance PDF (fda.gov/media/184896/download) returned 404 on 2026-11-30.
+- **Implications for this project:** plain-language description of the device and its error
+  sources for the presentation's opening.
+- **Verified:** page read 2026-11-30.
+
 ### [ISO80601] ISO 80601-2-61: pulse oximeter equipment, basic safety and essential performance
 - **Citation:** International Organization for Standardization. ISO 80601-2-61:2017. Medical
   electrical equipment — Part 2-61: Particular requirements for basic safety and essential

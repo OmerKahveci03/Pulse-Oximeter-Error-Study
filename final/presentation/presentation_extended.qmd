@@ -1,0 +1,566 @@
+---
+title: "Pulse Oximeter Error and Hidden Hypoxemia in the ICU"
+subtitle: "Associated clinical factors and prediction from bedside data in MIMIC-IV"
+author: "Omer Kahveci · CAI 5720 Final Project · Group 8"
+date: "December 1, 2026"
+date-format: "MMMM D, YYYY"
+format:
+  revealjs:
+    theme: [default, theme.scss]
+    width: 1600
+    height: 900
+    margin: 0.06
+    slide-number: c/t
+    transition: fade
+    transition-speed: fast
+    embed-resources: true
+    title-slide-attributes:
+      data-background-color: "#14213D"
+---
+
+
+## The pulse oximeter estimates oxygen through the skin
+
+<p class="eyebrow section-tag">1 · Clinical importance</p>
+
+:::: {.columns}
+::: {.column width="42%"}
+![](images/pulse_oximeter.png){fig-alt="A fingertip pulse oximeter clipped on a finger, showing SpO2 97% and pulse 72." height="620px"}
+:::
+::: {.column width="58%"}
+- **Arterial oxygen saturation (SaO₂):** the share of hemoglobin in arterial blood that is carrying oxygen
+- **The pulse oximeter** clips on a fingertip and **uses light beams** to estimate it non-invasively and continuously: **SpO₂** [FDA]
+- **The arterial blood gas (ABG)** measures SaO₂ directly in the lab: **more accurate**, but it needs an arterial puncture, a lab analysis and time, so it is **costlier** and only intermittent
+- **Why it matters:** low blood oxygen (hypoxemia) is "potentially life-threatening". Across 117 ICUs, ICU mortality was **27%** with hypoxemia vs **12%** without, and **51%** when severe [SRLF 2018]
+:::
+::::
+
+::: notes
+Arterial oxygen saturation, SaO2, is the share of hemoglobin in arterial blood that is carrying oxygen. There are two ways to measure it. The pulse oximeter, this device every ICU patient wears, shines light through the fingertip and estimates it continuously and without a needle; that estimate is SpO2. The arterial blood gas measures it directly in the lab. It’s more accurate, but it needs an arterial puncture, lab analysis and time, so it’s costlier and only done now and then. That’s why clinicians lean on the oximeter. And the number matters: low blood oxygen is potentially life-threatening. In a study of 117 ICUs, patients with hypoxemia died in the ICU more than twice as often as those without, 27 versus 12%, and half of those with severe hypoxemia died. That’s an association, and that study defined hypoxemia by the PaO2 to FiO2 ratio, but it shows why this reading guides care. If asked about accuracy: oximeters are tested to within about 3 to 4 points over SaO2 70 to 100% (ISO 80601-2-61), and the FDA lists poor circulation, skin pigmentation and skin temperature as factors that make them worse.
+:::
+
+## When the oximeter reads high, hypoxemia hides
+
+<p class="eyebrow section-tag">1 · Clinical importance</p>
+
+:::: {.columns}
+::: {.column width="34%"}
+::: {.card}
+<p class="small">The monitor shows</p>
+<p class="stat">92%</p>
+<p class="small">SpO₂ · looks reassuring</p>
+:::
+<div style="height:0.5em"></div>
+::: {.card .accent}
+<p class="small">The blood gas shows</p>
+<p class="stat">85%</p>
+<p class="small">SaO₂ · hypoxemia</p>
+:::
+<p class="small">Illustration, not a patient.</p>
+:::
+::: {.column width="66%"}
+**Device error** = SpO₂ − SaO₂, positive when the oximeter overestimates
+
+**Hidden hypoxemia** = SpO₂ ≥ 88% while SaO₂ < 88% [Wong 2021]
+
+- Not rare: found in **6.4%** of White and **9.5%** of Black hospitalized patients with paired readings (meta-analysis of 207,464 patients) [Parr 2024]
+- Linked to **organ dysfunction and in-hospital death** [Wong 2021] and **delayed treatment** [Fawzy 2022]
+- Prompted new **FDA guidance** on oximeter testing [FDA 2025]
+:::
+::::
+
+::: notes
+Hypoxemia is low oxygen in the blood; we use SaO2 below 88%. The problem is when the oximeter reads high. The monitor can show a reassuring 92 while the blood gas shows 85, so nobody acts. That's hidden hypoxemia: SpO2 at least 88, SaO2 below 88, the definition from Wong 2021. It isn't rare: a 2024 meta-analysis of over 200,000 patients found it in about 1 in 16 White and 1 in 10 Black patients who had paired readings. It's linked to organ dysfunction, death and delayed treatment, and the FDA issued new guidance in 2025. No study gives a count per year, so I report it as a share of monitored patients.
+:::
+
+## Two questions about the same paired readings
+
+<p class="eyebrow section-tag">1 · Clinical importance</p>
+
+:::: {.columns}
+::: {.column width="50%"}
+::: {.card}
+<p class="eyebrow">Aim 1 · Association</p>
+<h3>Which clinical variables are associated with device error?</h3>
+<p class="small">Outcome: SpO₂ − SaO₂ (points). Bland–Altman, linear regression, linear mixed model.</p>
+:::
+:::
+::: {.column width="50%"}
+::: {.card}
+<p class="eyebrow">Aim 2 · Prediction</p>
+<h3>Can bedside data flag reassuring readings that hide hypoxemia?</h3>
+<p class="small">Outcome: hidden hypoxemia (positive class). Logistic regression, elastic net, random forest, XGBoost.</p>
+:::
+:::
+::::
+
+| | |
+|---|---|
+| **Population** | Adults in the ICU with an ABG and an SpO₂ reading at most 10 min before it |
+| **Unit of analysis** | One SpO₂–SaO₂ pair |
+| **Index time** | The moment the ABG is drawn; every predictor is recorded before it. Detection of a current state, no horizon |
+| **Intended user and decision** | The bedside clinician deciding whether to trust a reassuring SpO₂ or draw an ABG |
+
+::: notes
+The project has two aims from my proposal. Aim 1 asks which clinical variables are associated with the size of the error. Aim 2 asks whether a model using only bedside information can flag reassuring readings that hide hypoxemia. The unit is one pair, the index time is the moment the blood gas is drawn, and every predictor has to be recorded before that. The intended user is the bedside clinician deciding whether to trust a reading or draw a blood gas.
+:::
+
+
+## MIMIC-IV: real ICU data from one Boston hospital
+
+<p class="eyebrow section-tag">2 · Dataset and cohort</p>
+
+:::: {.columns}
+::: {.column width="55%"}
+- **MIMIC-IV version 3.1**, Beth Israel Deaconess Medical Center, admissions **2008–2022** [Johnson 2023]
+- De-identified EHR: vital signs, labs, blood gases, medications, ventilation, diagnoses
+- **Credentialed access** under the PhysioNet data use agreement; downloaded November 7, 2026; not redistributed
+- Dates shifted per patient; only `anchor_year_group` keeps real time
+:::
+::: {.column width="45%"}
+::: {.card .dark}
+<p class="stat">364,627</p>
+<p class="small">patients</p>
+<p class="stat mid">546,028</p>
+<p class="small">hospital admissions, in 223,452 patients</p>
+<p class="stat mid">94,458</p>
+<p class="small">ICU stays, in 65,366 patients</p>
+<p class="small" style="margin-top:0.8em">Counted in our download, all 73 batch files; matches PhysioNet's documentation.</p>
+:::
+:::
+::::
+
+<p class="source">physionet.org/content/mimiciv/3.1 · doi:10.13026/kpb9-mt58</p>
+
+::: notes
+The data come from MIMIC-IV version 3.1: de-identified records from the ICUs and emergency department of Beth Israel Deaconess in Boston, 2008 to 2022. It's credentialed access, so the data can't be shared, only the code. MIMIC has about 365,000 patients and 94,000 ICU stays.
+:::
+
+## From 364,627 patients to 26,009 paired readings
+
+<p class="eyebrow section-tag">2 · Dataset and cohort</p>
+
+:::: {.columns}
+::: {.column width="62%"}
+::: {.funnel}
+::: {.step}
+[364,627 patients]{.bar .light}
+[All of MIMIC-IV 3.1 (our download)]{.label}
+:::
+::: {.step}
+[65,366 patients]{.bar .light}
+[with at least one ICU stay (94,458 stays)]{.label}
+:::
+::: {.step}
+[15,061 patients]{.bar .light}
+[an arterial blood gas with an SpO₂ in the 30 min before it]{.label}
+:::
+::: {.step}
+[65,314 pairs · 14,965 patients]{.bar}
+[after cleaning: saturations 70–100%, plausible vitals]{.label}
+:::
+::: {.step}
+[26,009 pairs · 9,771 patients]{.bar .accent}
+[**primary cohort:** SpO₂ at most 10 min before the ABG]{.label}
+:::
+::: {.step}
+[21,279 pairs]{.bar .light}
+[Aim 1: race recorded (a covariate)]{.label}
+:::
+::: {.step}
+[25,332 pairs · 9,622 patients]{.bar .light}
+[Aim 2: SpO₂ ≥ 88% (only these can be hidden hypoxemia)]{.label}
+:::
+:::
+:::
+::: {.column width="38%"}
+::: {.card}
+<p class="stat mid">570 pairs</p>
+<p class="small">with hidden hypoxemia, in <b>375 patients</b></p>
+<p class="small">2.2% of pairs · 3.9% of patients</p>
+:::
+<div style="height:0.5em"></div>
+::: {.card}
+<h3>Checked against the literature</h3>
+<p class="small">Rebuilt to 2019: 5,020 encounters vs Wong et al.'s 4,353; 6,174 pairs vs BOLD's 4,921. 15–25% more, as expected from the newer release.</p>
+:::
+:::
+::::
+
+::: notes
+Each unit is a pair: an arterial SaO2 and the closest SpO2 before it. 15,000 patients had a blood gas with an SpO2 in the 30 minutes before it. After cleaning, that's 65,000 pairs. The primary cohort keeps pairs within 10 minutes, within the 5 to 30 minutes in my proposal and the window several studies use: 26,009 pairs from 9,771 patients. 570 pairs in 375 patients had hidden hypoxemia, 3.9% of patients, at the low end of the meta-analysis, as expected from one hospital. Aim 1 uses pairs with race recorded; Aim 2 uses pairs with SpO2 at least 88. I rebuilt the published MIMIC cohorts of Wong and BOLD for the same years and got 15 to 25% more, consistent with the newer release.
+:::
+
+
+## 33 predictors, all chosen from the literature
+
+<p class="eyebrow section-tag">3 · Feature selection and data cleaning</p>
+
+| Group | Predictors (33 in total) | Evidence |
+|---|---|---|
+| Device reading | SpO₂ | Wong 2021 |
+| Demographics | age, sex | Martins 2024, Sato 2025 |
+| Vital signs (≤ 10 min) | heart rate, respiratory rate, MAP, temperature, FiO₂ | Sato 2025, Mettler 2024, Gottlieb 2022 |
+| Body size | weight, height, BMI | Sato 2025 |
+| Daily labs (≤ 24 h) | hemoglobin, creatinine, albumin, bilirubin | Mettler 2024, Martins 2024 |
+| Previous ABG | SaO₂, PaO₂, pCO₂, pH, lactate, hemoglobin, carboxy- and methemoglobin; previous error and outcome | Mettler 2024, Valbuena 2022 |
+| Treatment at the draw | 5 vasopressors, any vasopressor, invasive and non-invasive ventilation | Sato 2025 |
+
+<p class="small"><b>Aim 2 (prediction): all 33</b>, each the latest value <b>strictly before</b> the ABG in the same admission; race added only in a sensitivity analysis. Chosen in advance, which avoids selecting on noise; the elastic net adds L1 selection inside cross-validation.</p>
+
+<p class="small"><b>Aim 1 (association): race + 15 covariates</b>, from 18 published candidates. Lactate, albumin and bilirubin were dropped for being missing in more than 30% of pairs [Mettler 2024]; COVID-19 admission is included as a covariate, never as a predictor.</p>
+
+::: notes
+Every predictor was chosen in advance from published studies of oximeter error, not by searching the data, which avoids selecting on noise. There are 33: the reading itself, demographics, vital signs within 10 minutes, body size, daily labs within 24 hours, the previous blood gas, and treatments running at the time of the draw. Each is the latest value strictly before the blood gas. The elastic net adds a data-driven L1 selection on top, fitted inside cross-validation. Aim 1 uses a smaller set: race plus 15 published covariates. Of 18 candidates, I dropped the three missing in more than 30% of pairs, following Mettler 2024: lactate, albumin and bilirubin. COVID-19 admission can be a covariate there, because Aim 1 explains the error after the fact, but it’s never a predictor, because it’s coded at discharge.
+:::
+
+## Cleaning: harmonize, remove the impossible, never guess
+
+<p class="eyebrow section-tag">3 · Feature selection and data cleaning</p>
+
+:::: {.columns}
+::: {.column width="50%"}
+::: {.card}
+<h3>Cleaning (logged rule by rule)</h3>
+
+- **Units harmonized** to one per variable, e.g. °F → °C; every conversion logged
+- **Exact duplicate** measurements dropped
+- **Impossible values** removed with wide limits; nothing merely abnormal removed
+- **Analysis ranges from the literature:** saturations 70–100% (likely venous samples or entry errors) [Gottlieb 2022; Valbuena 2022; ISO]; HR 30–140, RR 5–50, MAP 50–180, temperature 32–42 °C [Sato 2025]; BMI 15–50
+:::
+:::
+::: {.column width="50%"}
+::: {.card}
+<h3>Missing values and leakage</h3>
+
+- **Nothing imputed** during cleaning
+- Missing among predictors: vital signs 13–21%, temperature 30%, previous lactate 58%, albumin 74%
+- **Linear models:** training median plus a missing-value flag; **trees:** missing values handled natively; all fitted **inside training folds**
+- **Never predictors:** values from the ABG's own specimen (its PaO₂ nearly determines SaO₂), anything at or after the draw, discharge codes such as COVID-19
+:::
+:::
+::::
+
+::: notes
+Cleaning follows three rules. Units are harmonized to one per variable, and every conversion is logged. Only impossible values are removed, with wide limits; the narrower analysis ranges come from the literature: saturations from 70 to 100%, because lower values are likely venous samples or entry errors, and vital-sign ranges from Sato 2025. Nothing is imputed during cleaning. For modeling, linear models use the training median plus a missing flag, and tree models handle missing values themselves, all fitted inside the training folds. Leakage checks: values from the same blood sample, anything after the draw, and discharge codes like COVID-19 are never predictors.
+:::
+
+
+## The error is small on average, and mostly noise
+
+<p class="eyebrow section-tag">4 · Association with device error (Aim 1)</p>
+
+:::: {.columns}
+::: {.column width="33%"}
+<p class="stat">+1.36</p>
+<p class="lead">mean bias, SpO₂ − SaO₂ (points)</p>
+:::
+::: {.column width="33%"}
+<p class="stat">−4.9 to 7.6</p>
+<p class="lead">95% limits of agreement</p>
+:::
+::: {.column width="34%"}
+<p class="stat">2.80 vs 1.52</p>
+<p class="lead">SD of the error within vs between patients</p>
+:::
+::::
+
+<br>
+
+Most of the error changes **from one reading to the next in the same patient**. No bedside variable can anticipate that, which sets the ceiling for Aim 2.
+
+<p class="small">Repeated-measures Bland–Altman [Bland and Altman 2007]; linear mixed model with a random intercept per patient. 21,279 pairs, 8,218 patients.</p>
+
+::: notes
+On average the oximeter read 1.4 points above the blood gas, with limits of agreement from about minus 5 to plus 7.6. The key number is on the right: within a patient the error varies more from reading to reading than it differs between patients. So most of the error is noise from one reading to the next, which matters for Aim 2.
+:::
+
+## Clinical factors shift the error, but only slightly
+
+<p class="eyebrow section-tag">4 · Association with device error (Aim 1)</p>
+
+:::: {.columns}
+::: {.column width="64%"}
+| Variable | Per | Error, points (95% CI) |
+|---|---|---:|
+| Temperature | 1 °C lower | +0.31 (0.22 to 0.39) |
+| pCO₂ | 10 mmHg higher | +0.19 (0.11 to 0.27) |
+| COVID-19 admission | yes vs no | +0.85 (0.39 to 1.30) |
+| Hemoglobin | 1 g/dL higher | −0.05 (−0.08 to −0.01) |
+| Heart rate | 10 /min higher | −0.08 (−0.12 to −0.04) |
+| FiO₂ | 10% higher | −0.14 (−0.17 to −0.11) |
+| Invasive ventilation | yes vs no | −0.28 (−0.45 to −0.12) |
+| Black race | vs White | +0.85 (0.60 to 1.10) |
+:::
+::: {.column width="36%"}
+Positive = the oximeter **overestimates more**.
+
+<p class="small">Linear mixed model, all variables adjusted for each other; 9,075 complete pairs. Same direction with missing-value flags on all 21,279 pairs.</p>
+
+<p class="small">Temperature agrees with Ebmeier 2018; pCO₂ and hemoglobin with Mettler 2024. Lactate was missing in 46% of pairs, too often to model.</p>
+
+<p class="small">A patient 2 °C colder: about +0.6 points, against a residual SD of 2.4. <b>Associations, not causes.</b></p>
+:::
+::::
+
+::: notes
+Adjusted for each other, the oximeter overestimated more at lower temperature, about 0.3 points per degree, and at higher carbon dioxide, agreeing with an ICU study and with Mettler 2024. COVID-19 admissions had 0.85 points more, possibly because those patients spend more time at low saturations, where overestimation grows. Higher FiO2, heart rate and ventilation went with less error. Race is one of these factors, with 0.85 points more in Black patients. Lactate, from my proposal, was missing too often. All of these are small next to the noise, and they're associations, not causes.
+:::
+
+## Race is one factor among several
+
+<p class="eyebrow section-tag">4 · Association with device error (Aim 1)</p>
+
+::: {.figure-panel}
+![](images/saturation_by_spo2.png){fig-alt="Two panels for White and Black patients. A: mean true SaO2 at each displayed SpO2 from 88 to 100%, lower for Black patients at every reading. B: share of pairs with SaO2 below 88%." width="1380px"}
+:::
+
+<p class="small">At every displayed SpO₂ from 88 to 100%, Black patients' mean true SaO₂ was lower (shaded: patient-bootstrap 95% CIs). Hidden hypoxemia: 2.6% vs 1.8% of pairs; odds ratio 1.60 (0.85–3.03), imprecise with 48 cases in Black patients.</p>
+
+::: notes
+This shows the race difference directly: at every displayed reading from 88 to 100, Black patients' true saturation was lower than White patients'. That matches Sjoding 2020 and Wong 2021. Hidden hypoxemia itself was more common in Black patients, but with only 48 cases the odds ratio was imprecise, so the continuous error is the better-powered test. Race here only proxies skin pigmentation, which MIMIC doesn't record.
+:::
+
+
+## Validation design: the test set is used once
+
+<p class="eyebrow section-tag">5 · Modeling (Aim 2)</p>
+
+:::: {.columns}
+::: {.column width="50%"}
+::: {.card}
+<h3>Patient-level split, 70 / 15 / 15</h3>
+
+- No patient in two partitions; stratified by ever having hidden hypoxemia and a COVID-19 admission (about 2% of patients and 6% of pairs, but 28% of cases)
+- **Development** 21,509 pairs, 492 cases · **Test** 3,823 pairs, 1,465 patients, **78 cases (2.0%)**
+- Secondary: **temporal split**, tested on 2020–2022
+:::
+:::
+::: {.column width="50%"}
+::: {.card}
+<h3>Models and selection</h3>
+
+- **Reference:** training prevalence; **baseline:** SpO₂ alone
+- Logistic regression, elastic net, random forest, XGBoost, XGBoost predicting SaO₂
+- 1–6 settings each, **5-fold CV by patient**, scored by average precision (AUPRC)
+- Threshold set in development: catch **80%** of cases
+- 95% CIs: 1,000 bootstrap resamples of **test patients**
+:::
+:::
+::::
+
+<p class="small">The proposal's SVM was not fitted: no calibrated probabilities without an extra fitting step, and it scales poorly to 21,509 pairs.</p>
+
+::: notes
+Patients were split 70/15/15, so no patient is on both sides, stratified by hidden hypoxemia, which is rare, and COVID-19, which holds 28% of the cases. Development data is 21,509 pairs; the test set has 3,823 pairs and 78 cases, and was used once. I compared a prevalence reference, SpO2 alone, logistic regression, elastic net, random forest and XGBoost, tuned with patient-grouped cross-validation on average precision. The threshold was fixed in development to catch 80% of cases, because a missed case is worse than an extra blood gas.
+:::
+
+## All learned models perform alike
+
+<p class="eyebrow section-tag">5 · Modeling (Aim 2)</p>
+
+| Model | AUROC (95% CI) | AUPRC (95% CI) | Brier | Calibration slope |
+|---|---:|---:|---:|---:|
+| Prevalence reference | 0.50 | 0.020 | 0.0200 | – |
+| SpO₂ only | 0.87 (0.83–0.91) | 0.22 (0.14–0.32) | 0.0174 | 1.28 |
+| **Logistic regression** | **0.91 (0.88–0.94)** | **0.30 (0.20–0.42)** | **0.0170** | **1.02** |
+| Elastic net | 0.91 (0.88–0.94) | 0.30 (0.20–0.42) | 0.0168 | 1.22 |
+| Random forest | 0.91 (0.88–0.94) | 0.31 (0.21–0.43) | 0.0171 | 1.40 |
+| XGBoost | 0.91 (0.88–0.94) | 0.30 (0.18–0.43) | 0.0167 | 1.10 |
+| XGBoost predicting SaO₂ (selected) | 0.90 (0.85–0.93) | 0.31 (0.19–0.45) | 0.0167 | 0.60 |
+
+<p class="small">Test set: 3,823 pairs, 1,465 patients, 78 cases (prevalence 2.0%); models without race. AUPRC = average precision; random guessing scores the prevalence. Slope 1 = well calibrated.</p>
+
+::: notes
+SpO2 alone already ranks readings well, AUROC 0.87, because the outcome hinges on readings just above 88. The other bedside predictors raised AUPRC from 0.22 to about 0.30, against a random baseline of 0.02. All learned models performed alike. The rule fixed in advance selected the SaO2-predicting XGBoost, but its calibration slope is 0.60, while the simple logistic regression's is 1.02.
+:::
+
+## Ranking is good; precision is low
+
+<p class="eyebrow section-tag">5 · Modeling (Aim 2)</p>
+
+:::: {.columns .figure-panel}
+::: {.column width="66%"}
+![](images/curves.png){fig-alt="ROC and precision-recall curves on the test set; the learned models overlap, above SpO2 alone and the prevalence reference."}
+:::
+::: {.column width="34%"}
+![](images/calibration.png){fig-alt="Calibration plot in 10 bins of predicted risk; logistic regression lies near the diagonal."}
+:::
+::::
+
+At 2% prevalence, an AUROC of 0.91 still means most flagged readings are false alarms. The logistic regression's predicted risks match observed rates; the selected model **underestimates** risk (mean predicted 1.4% vs 2.0% observed).
+
+::: notes
+The ROC curves look good and overlap. The precision–recall curves tell the real story for a rare outcome: precision falls quickly as recall rises. On the right, calibration: the logistic regression lies on the diagonal, so its risks can be taken at face value; the selected model underestimates. A high AUROC doesn't guarantee reliable probabilities.
+:::
+
+## At the threshold: 88% of cases caught, about 15 flags per case
+
+<p class="eyebrow section-tag">5 · Modeling (Aim 2)</p>
+
+:::: {.columns}
+::: {.column width="48%"}
+| | Hidden hypoxemia | No hidden hypoxemia |
+|---|---:|---:|
+| **Flagged** | **69** caught | 998 false alarms |
+| **Not flagged** | **9** missed | 2,747 cleared |
+
+<p class="small">Selected model, test set, threshold fixed in development.</p>
+:::
+::: {.column width="52%"}
+Sensitivity **0.88** (0.80–0.95) · specificity **0.73** · PPV **6.5%** (4.8–8.1%)
+
+- **False negative:** hypoxemia stays unrecognized and oxygen under-titrated, the harm this is about
+- **False positive:** an unnecessary ABG: a puncture, blood loss, time
+- So the threshold favors sensitivity, but at PPV 6.5% this is **not a stand-alone alarm**: it can rank readings to prompt a confirming ABG
+:::
+::::
+
+::: notes
+At the threshold fixed in development, the model caught 69 of 78 test cases, but flagged about 15 readings per true case, so PPV is 6.5%. A missed case leaves hypoxemia untreated; a false alarm costs a blood gas, so the threshold favors sensitivity. Still, at this precision it can't be an alarm on its own; it can only rank readings to prompt confirmation.
+:::
+
+## What the models learned
+
+<p class="eyebrow section-tag">5 · Modeling · interpretation</p>
+
+:::: {.columns}
+::: {.column width="48%"}
+::: {.card}
+<h3>Permutation importance (selected model)</h3>
+<p class="small">Drop in test AUPRC when one predictor is shuffled</p>
+
+| Predictor | AUPRC drop |
+|---|---:|
+| SpO₂ | 0.26 |
+| Previous pair's error | 0.023 |
+| Previous SaO₂ | 0.021 |
+| Previous PaO₂ | 0.021 |
+| FiO₂ | 0.010 |
+:::
+:::
+::: {.column width="52%"}
+::: {.card}
+<h3>Logistic regression, odds ratio per 1 SD</h3>
+
+| Predictor | Odds ratio |
+|---|---:|
+| SpO₂ higher | 0.40 |
+| Previous SaO₂ higher | 0.74 |
+| Previous error larger | 1.27 |
+| Any vasopressor (vs none) | 1.36 |
+| FiO₂ higher | 1.26 |
+:::
+:::
+::::
+
+**Readings close to 88%**, in a patient whose **oximeter has misread before**, carry the most risk. Importance shows size, not direction or cause; correlated predictors share credit.
+
+::: notes
+Two ways to see what the models learned. Permutation importance: shuffling SpO2 cut AUPRC by 0.26; the next predictors, the previous pair's error, previous SaO2 and PaO2, about 0.02 each. The logistic coefficients agree, and give direction: higher SpO2 lowers the odds, a larger previous error raises them, and so do vasopressors and higher FiO2. The picture is coherent: readings close to 88, in a patient whose oximeter has misread before, are riskiest. Importance gives size, not cause, and correlated predictors share credit.
+:::
+
+## Two held-out patients, explained
+
+<p class="eyebrow section-tag">5 · Modeling · interpretation</p>
+
+:::: {.columns}
+::: {.column width="50%"}
+::: {.card}
+<p class="eyebrow">Correctly flagged</p>
+<p>SpO₂ <b>89%</b> · true SaO₂ <b>85%</b></p>
+<p class="stat mid">risk 0.97</p>
+<p class="small">Contributions (log-odds): low SpO₂ +2.7 · previous SaO₂ of 72% +2.5 · previous error of 25 points +2.1</p>
+:::
+:::
+::: {.column width="50%"}
+::: {.card .accent}
+<p class="eyebrow" style="color:#F7F6F2">Missed</p>
+<p>SpO₂ <b>100%</b> · true SaO₂ <b>71%</b></p>
+<p class="stat mid">risk 0.004</p>
+<p class="small">A 29-point error. The maximal SpO₂ lowered the risk (−0.9), and there was no previous ABG to signal a misreading oximeter.</p>
+:::
+:::
+::::
+
+<p class="small">Logistic model's per-predictor contributions. They show how the model reached each prediction; they cannot show that changing a predictor would change the patient's saturation.</p>
+
+::: notes
+Two held-out examples from the logistic model. The first was correctly flagged: SpO2 89, true SaO2 85, risk 0.97, driven by the low reading and a previous blood gas that showed both low saturation and a 25-point error. The second was missed: SpO2 100 with a true SaO2 of 71, a 29-point error. The high reading lowered the risk, and there was no previous blood gas to warn us. These explain the model's reasoning, not causes.
+:::
+
+## Where it fails, and whether the conclusion holds
+
+<p class="eyebrow section-tag">5 · Modeling · errors and robustness</p>
+
+:::: {.columns}
+::: {.column width="50%"}
+**Error pattern:** the 9 missed cases had a median SpO₂ of **98%** (vs 90% for the 69 caught): large errors at high readings. The 998 false alarms had a median of 94%: readings near the threshold that were accurate.
+
+**Race groups** (development, out-of-fold, selected model):
+
+| Group | Cases | AUROC | Sensitivity |
+|---|---:|---:|---:|
+| White | 238 | 0.83 | 0.74 |
+| Black | 43 | 0.87 | 0.84 |
+| Hispanic | 27 | 0.85 | 0.82 |
+| Asian | 11 | 0.57 | 0.46 |
+:::
+::: {.column width="50%"}
+**Sensitivity analysis, planned in development:** adding race as a predictor did not help (AUPRC 0.287 without vs 0.280 with).
+
+**Temporal split** (test on 2020–2022, prevalence 5.0%): AUROC 0.87, but mean predicted risk only 2.6%. The ranking transfers; the calibration does not.
+
+<p class="small">Small groups support cautious observations only: the Asian result rests on 11 cases, and the test set held 5 Black and 2 Asian cases.</p>
+:::
+::::
+
+::: notes
+Errors have a clear pattern: missed cases mostly had readings around 98 to 100 with large errors that nothing at the bedside predicted. By race, within development data where cases are more numerous, performance was similar for White, Black and Hispanic patients; the Asian result rests on 11 cases, so I can't conclude anything. Adding race as a predictor didn't help. Testing on the COVID years, ranking held up, but the model underestimated risk because hidden hypoxemia was much more common then.
+:::
+
+## Limitations and ethics
+
+:::: {.columns}
+::: {.column width="50%"}
+- **Race is a proxy** for skin pigmentation, which MIMIC does not record; 18% of pairs had unknown race
+- **Selection:** only patients who had ABGs, a sicker group than all monitored patients
+- **Label quality:** few ABGs report co-oximetry; saturation can change within 10 minutes
+- **Missingness:** Aim 1's complete-case model kept 43% of pairs
+:::
+::: {.column width="50%"}
+- **One hospital, one era:** external and prospective validation needed; calibration already drifted in 2020–2022
+- **Associations, not causes:** no predictor is a treatment target
+- **Equity:** a model that misses more cases in one group would deepen the harm it aims to reduce
+- This analysis **does not establish readiness for patient care**
+:::
+::::
+
+::: notes
+Limitations. Race only proxies skin pigmentation. Only patients who had blood gases are included, so results don't transfer to wards. Labels can be imperfect, and saturation can change within 10 minutes. It's one hospital, and calibration already drifted in the COVID years, so it would need external validation. Everything here is association, not causation, and a model that misses more cases in one group would make the inequity worse. This isn't ready for patient care.
+:::
+
+## What this means at the bedside {background-color="#14213D" .dark-slide}
+
+:::: {.columns}
+::: {.column width="33%"}
+<p class="stat">1</p>
+The oximeter's error is **small on average but noisy**, and larger in patients who are cold, hypercapnic, have COVID-19 or are Black.
+:::
+::: {.column width="33%"}
+<p class="stat">2</p>
+Bedside data **beat SpO₂ alone** (AUPRC 0.22 → 0.30) but cannot replace a blood gas: PPV 6.5%.
+:::
+::: {.column width="34%"}
+<p class="stat">3</p>
+Readings of **88–92% warrant an ABG**, especially where the oximeter overestimates most. Prefer the calibrated logistic model.
+:::
+::::
+
+<br>
+
+Thank you. Questions?
+
+::: notes
+To sum up. The oximeter's error is small on average but noisy, and it's larger in colder, hypercapnic and COVID-19 patients, and in Black patients. A bedside model beats SpO2 alone but can't replace a blood gas. Readings between 88 and 92 deserve a confirming blood gas, and if a model is used, the calibrated logistic regression is the one to use. Thank you.
+:::
