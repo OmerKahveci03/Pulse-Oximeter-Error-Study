@@ -1,0 +1,893 @@
+---
+title: "Executed pipeline record"
+subtitle: "Pulse Oximeter Error and Hidden Hypoxemia in the ICU · CAI 5720 Final Project"
+author: "Omer Kahveci"
+date: "December 02, 2026"
+format:
+  typst:
+    papersize: us-letter
+    fontsize: 9pt
+    margin: {x: 1.6cm, y: 1.6cm}
+    toc: true
+---
+
+This document records one complete run of the pipeline on HiPerGator (UF), as agreed with the instructor: MIMIC-IV is credentialed data and cannot be re-run elsewhere. For each step it gives what the script does (its own docstring), the Slurm log of its last successful run, and the result tables and figures it wrote. Every table and figure is labelled with the script that produced it. Only aggregate outputs appear; no patient-level data is included. The code itself is in the submitted repository (src/ and setup/); run order and versions are in README.md.
+
+# p00: `setup/p00_setup_env.sh`
+
+Creates the Conda environment (Python 3.12) from requirements.txt. Run in the terminal by setup/run_pipeline.sh, so it has no Slurm log; it writes project_status/p00_success.txt.
+
+# p01: `setup/p01_download.sh`
+
+Downloads MIMIC-IV 3.1 from PhysioNet with the user's credentials. Run in the terminal (it prompts for the PhysioNet password), so it has no Slurm log.
+
+# p02: `src/p02_curate_dataset.py`
+
+## What the script does (its docstring)
+
+```
+Batch MIMIC-IV hospital and ICU tables by subject_id into Parquet files.
+```
+
+## Run log
+
+*No log for this step in the bundle.*
+
+# p03: `src/p03_analyze_data.py`
+
+## What the script does (its docstring)
+
+```
+Audit every curated MIMIC column and make bounded distribution visuals.
+```
+
+*Its per-table workbooks are data-quality previews and are not reproduced here.*
+
+## Run log
+
+*No log for this step in the bundle.*
+
+# p04: `src/p04_extract_study_cohort.py`
+
+## What the script does (its docstring)
+
+```
+The study requires patients with at least one arterial blood gas that has a pulse oximeter
+reading within the TIMEDIFF_MINS minutes before it (SpO2 before the ABG, as in Wong2021 and BOLD).
+
+This script extracts the study cohort and provides summary statistics of the available data.
+No cleaning happens here: data quality is summarized first, and issues are fixed later.
+
+Steps
+-----
+1. Create a cohort file with one row per patient
+
+All directories (blood_gas_dir, blood_gas_metrics_dir, ...) are defined in config/paths.yml.
+
+2. Write one file per study table to blood_gas_dir, filtered to cohort patients:
+   - per-patient tables (PATIENT_TABLES): patients, encounters, icustays, diagnoses
+   - spo2 and sao2 (arterial specimens only)
+   - long event tables filtered to the study variables (EVENT_TABLES): vitals, labs,
+     vasopressors, ventilation. Variable choices are justified in literature/.
+   Metrics go to blood_gas_metrics_dir: study_metrics.csv, variable_itemids.csv,
+   variable_coverage.csv
+
+3. Summarize and visualize every row of each study table in blood_gas_summary_dir
+```
+
+## Run log
+
+*No log for this step in the bundle.*
+
+## Outputs
+
+**Study cohort metrics** (`study_metrics.csv`): *not found in the bundle.*
+
+
+**Coverage of each study variable** (`variable_coverage.csv`): *not found in the bundle.*
+
+
+# p05: `src/p05_clean_data.py`
+
+## What the script does (its docstring)
+
+```
+Clean the blood gas study tables written by p04 and summarize the cleaned data.
+
+Every study table in blood_gas_dir goes through its own `clean_<table>` function and is
+written to cleaned_dir/<table>.parquet. Each function returns the cleaned
+DataFrame plus a list of change records; together they form cleaning_changes.csv, which
+states every change as a rule and a row count (e.g. "835,914 rows converted from °F to
+°C"). The same summaries as p04 are then written to cleaned_summary_dir. All directories
+are defined in config/paths.yml.
+
+Cleaning principles
+-------------------
+- Remove values that are IMPOSSIBLE or clearly erroneous, not values that are merely
+  abnormal: the plausibility ranges below are deliberately wide (e.g. heart rate 1–300).
+  Narrower analysis ranges from the literature (BOLD's 70–100% saturation, Sato2025's
+  vital-sign ranges) belong to the step that builds the analysis pairs.
+- A row is dropped only when its measurement is unusable. Infusion and ventilation rows
+  keep their interval (needed for "active at the ABG"); an impossible rate, amount or
+  weight is set to missing instead.
+- Units are harmonized to one unit per variable, never guessed silently: every
+  conversion is a change record.
+- Nothing is imputed.
+
+Outputs
+-------
+cleaned_dir/<table>.parquet                    cleaned study tables
+cleaned_metrics_dir/cleaning_changes.csv       every change, with a per-table rows-before/after line
+cleaned_metrics_dir/run_settings.json          fingerprint of p05's code and p04's tables
+cleaned_summary_dir/<table>/...                summaries of the cleaned tables (as p04)
+cleaned_summary_dir/cleaning_changes.csv       copy of the changes file
+```
+
+## Run log
+
+*No log for this step in the bundle.*
+
+## Outputs
+
+**Every cleaning change, as a rule and a row count** (`cleaning_changes.csv`): *not found in the bundle.*
+
+
+# p06: `src/p06_generate_variables_outcomes.py`
+
+## What the script does (its docstring)
+
+```
+Build the analysis table: one row per SpO2–SaO2 pair, with outcomes and variables.
+
+Pairs
+-----
+Each arterial SaO2 (cleaned sao2 table) is matched to the closest SpO2 at or before it,
+at most TIMEDIFF_MINS (30) minutes earlier (SpO2 before the ABG, anchored on the ABG, as
+in Wong2021 and BOLD). Every pair is kept; `spo2_minutes_before_abg` lets analyses
+narrow the window (e.g. to Wong2021's 5 minutes) by filtering, and
+`is_first_pair_in_encounter` gives the one-pair-per-encounter subset. Saturations are
+already limited to 70–100% by p05.
+
+Outcomes
+--------
+error = SpO2 - SaO2; hidden_hypoxemia = SpO2 >= 88% and SaO2 < 88% (Wong2021);
+hospital_expire_flag (in-hospital death; Wong2021) as a secondary outcome.
+
+Variables
+---------
+Built from config/study_variables.yml, timed against the ABG draw, within the same hospital
+admission. Nothing recorded at or after the ABG is used: a value charted in the same
+minute (e.g. a lab drawn with the ABG) was not yet known when the ABG was drawn.
+- before_minutes: latest value strictly before the ABG, at most N minutes before
+- same_specimen:  the value measured on the SaO2's own specimen. These are known only
+  once the ABG is drawn (pO2 nearly determines SaO2), so they are role `from_abg`:
+  usable for association (Aim 1), never as predictors (Aim 2). Each also gets a
+  `prev_<variable>` column: the latest value strictly before the ABG (capped at
+  before_minutes when the variable has one), which is available at the bedside.
+- active_at_abg:  1 if an interval (infusion, ventilation) started before the ABG and had
+  not ended, else 0
+- same_admission: latest value strictly before the ABG anywhere in the admission
+Each timed value has a `<column>_minutes_before_abg` column. Nothing is imputed.
+
+Booleans are 0/1 integers. Every column is described (role, source, window, evidence) in
+column_dictionary.csv; `role` is one of id, metadata, outcome, bedside, from_abg.
+
+Outputs (directories from config/paths.yml; reads cleaned_dir)
+-------
+variables_dir/all_variables.parquet, column_dictionary.csv, run_settings.json
+variables_summary_dir/all_variables_summary.xlsx (with the column dictionary as a sheet),
+variables_summary_dir/visuals/<column>.png
+```
+
+## Run log
+
+*No log for this step in the bundle.*
+
+## Outputs
+
+**Column dictionary of the analysis table** (`column_dictionary.csv`): *not found in the bundle.*
+
+
+# p07: `src/p07_build_cohorts.py`
+
+## What the script does (its docstring)
+
+```
+Define the analysis cohorts and the patient-level splits on the p06 analysis table.
+
+Cohorts (0/1 columns; filter on them downstream)
+-------
+primary_cohort     every pair with the SpO2 at most PRIMARY_WINDOW_MINS (10) minutes before
+                   the ABG (Sjoding2020, Valbuena2022, Fawzy2022, Sato2025). The main cohort
+                   for both aims; repeated pairs per patient are handled in the models
+wong_cohort        the first pair of each admission with an SpO2 >= 88% at most WONG_WINDOW_MINS
+                   (5) minutes before the ABG, as Wong2021 defined it. Sensitivity analysis
+race_known         race_group is not "Unknown". Required for every comparison between race
+                   groups; Unknown is not a group (Wong2021, Sjoding2020)
+
+COVID-19
+--------
+covid_admission    1 if the admission has a COVID-19 diagnosis (ICD-10 U07.1). About 2% of
+                   patients but over a quarter of hidden hypoxemia cases (Fawzy2022).
+                   Diagnosis codes are assigned at discharge, after the ABG, so its role is
+                   `after_abg`: an Aim 1 covariate and a split stratum, never an Aim 2 predictor
+
+Splits (one per patient, so no patient's pairs fall on both sides)
+------
+random_split       train / validation / test, random by patient and stratified by whether
+                   the patient ever has hidden hypoxemia and ever has a COVID-19 admission,
+                   so both are spread evenly across the splits. The primary split
+temporal_split     by MIMIC's anchor_year_group, the only date information not shifted per
+                   patient: earlier years train, later years test. A robustness check only;
+                   the groups are coarse and 2020-2022 includes COVID (see literature/models.md)
+
+Outputs (directories from config/paths.yml; reads variables_dir and cleaned_dir)
+-------
+cohorts_dir/analysis_table.parquet   the p06 table plus the cohort and split columns
+cohorts_dir/column_dictionary.csv    p06's dictionary plus the new columns
+cohorts_dir/patient_splits.csv       one row per patient with both splits
+cohorts_dir/exclusion_flow.csv       pairs, patients and outcomes left after each step
+cohorts_dir/literature_comparison.csv  our counts under published MIMIC-IV cohort definitions
+cohorts_dir/table_one.csv            one row per patient (first primary pair), known race, by race
+cohorts_dir/run_settings.json
+```
+
+## Run log
+
+*No log for this step in the bundle.*
+
+## Outputs
+
+**Cohort flow**
+
+| step | pairs | patients | admissions | hidden_hypoxemia | hidden_hypoxemia_pct | patients_with_hidden_hypoxemia | patients_with_hidden_hypoxemia_pct |
+|------------------------------------------------------------|-----|--------|----------|----------------|--------------------|------------------------------|----------------------------------|
+| Pairs with SpO2 <= 30 min before the ABG | 65314 | 14965 | 15822 | 1379 | 2.11 | 811 | 5.42 |
+| Primary cohort: SpO2 <= 10 min before the ABG | 26009 | 9771 | 10162 | 570 | 2.19 | 375 | 3.84 |
+| Primary cohort, race known (race comparisons) | 21279 | 8218 | 8589 | 429 | 2.02 | 311 | 3.78 |
+| Primary cohort, SpO2 >= 88% (hidden hypoxemia possible; prediction) | 25332 | 9622 | 10004 | 570 | 2.25 | 375 | 3.9 |
+| Primary cohort, SpO2 >= 88%, race known | 20748 | 8098 | 8460 | 429 | 2.07 | 311 | 3.84 |
+| Wong cohort: first pair per admission with SpO2 >= 88% <= 5 min before | 7018 | 6803 | 7018 | 154 | 2.19 | 154 | 2.26 |
+| Wong cohort, race known | 5919 | 5719 | 5919 | 131 | 2.21 | 131 | 2.29 |
+
+: Output of `src/p07_build_cohorts.py`: `exclusion_flow.csv`.
+
+
+**Our cohort sizes vs published MIMIC-IV cohorts**
+
+| source | definition | published_mimic_iv | ours_all_years | ours_to_2019 | ratio_to_2019 |
+|----------------|------------------------------------------------------------|------------------|--------------|------------|-------------|
+| Wong2021 | hospital encounters: first ABG with an SpO2 >= 88% in the 5 min before; Asian, Black, Hispanic or White (Table 1) | 4353 | 5645 | 5020 | 1.15 |
+| Matos2024 (BOLD) | pairs: first per hospitalization, SpO2 in the 5 min before, saturations 70-100% (breakdown from a summary of the paper) | 4921 | 7136 | 6174 | 1.25 |
+
+: Output of `src/p07_build_cohorts.py`: `literature_comparison.csv`.
+
+
+**Table 1 (primary cohort, race known, first pair per patient)**
+
+| variable | level | statistic | Overall | White | Black | Hispanic | Asian | Other | missing_pct |
+|-----------------------|-----|---------------|--------------------|--------------------|--------------------|--------------------|--------------------|--------------------|-----------|
+| n |  | count | 8,218 | 6,528 | 739 | 331 | 231 | 389 |  |
+| spo2 |  | median [Q1, Q3] | 99.0 [96.0, 100.0] | 98.0 [96.0, 100.0] | 99.0 [96.0, 100.0] | 99.0 [96.0, 100.0] | 99.0 [96.0, 100.0] | 99.0 [96.0, 100.0] | 0.0 |
+| sao2 |  | median [Q1, Q3] | 97.0 [95.0, 98.0] | 97.0 [95.0, 98.0] | 97.0 [94.0, 98.0] | 97.0 [94.5, 98.0] | 97.0 [95.0, 98.0] | 97.0 [95.0, 98.0] | 0.0 |
+| error |  | median [Q1, Q3] | 2.00 [0.00, 3.00] | 2.00 [0.00, 3.00] | 2.00 [1.00, 3.00] | 2.00 [1.00, 3.00] | 2.00 [1.00, 3.00] | 2.00 [0.00, 2.00] | 0.0 |
+| age_at_abg |  | median [Q1, Q3] | 68.0 [59.0, 77.0] | 69.0 [60.0, 77.0] | 65.0 [55.0, 74.0] | 62.0 [51.0, 71.0] | 65.0 [57.0, 74.0] | 67.0 [56.0, 76.0] | 0.0 |
+| heart_rate |  | median [Q1, Q3] | 83.0 [74.0, 95.0] | 82.0 [73.0, 94.0] | 85.0 [75.0, 99.0] | 85.0 [76.0, 98.0] | 84.0 [76.0, 99.0] | 82.0 [70.0, 95.0] | 14.88 |
+| respiratory_rate |  | median [Q1, Q3] | 18.0 [16.0, 23.0] | 18.0 [16.0, 22.0] | 19.0 [16.0, 24.0] | 19.0 [16.0, 23.0] | 18.0 [15.0, 23.8] | 18.0 [15.5, 22.0] | 16.39 |
+| mean_arterial_pressure |  | median [Q1, Q3] | 74.0 [67.0, 83.0] | 74.0 [67.0, 82.0] | 77.0 [69.0, 86.0] | 75.0 [69.0, 84.0] | 75.0 [66.0, 83.0] | 74.0 [66.0, 82.2] | 20.47 |
+| temperature |  | median [Q1, Q3] | 36.7 [36.4, 37.2] | 36.7 [36.4, 37.2] | 36.8 [36.4, 37.2] | 36.7 [36.3, 37.2] | 36.6 [36.3, 37.2] | 36.7 [36.4, 37.1] | 26.44 |
+| fio2 |  | median [Q1, Q3] | 50.0 [40.0, 70.0] | 50.0 [40.0, 70.0] | 50.0 [40.0, 60.0] | 50.0 [40.0, 70.0] | 50.0 [40.0, 60.0] | 50.0 [40.0, 70.0] | 14.44 |
+| weight |  | median [Q1, Q3] | 82.0 [69.7, 97.0] | 82.8 [70.0, 97.5] | 83.0 [70.0, 99.5] | 77.2 [68.2, 90.0] | 66.8 [59.9, 76.0] | 81.8 [68.4, 95.0] | 0.05 |
+| height |  | median [Q1, Q3] | 170.0 [163.0, 178.0] | 173.0 [163.0, 178.0] | 170.0 [163.0, 178.0] | 165.0 [157.0, 173.0] | 165.0 [157.0, 170.0] | 170.0 [163.0, 178.0] | 10.09 |
+| pco2 |  | median [Q1, Q3] | 40.0 [35.0, 45.0] | 40.0 [35.0, 45.0] | 40.0 [34.0, 46.0] | 41.0 [36.0, 45.0] | 39.0 [34.0, 43.0] | 41.0 [36.0, 45.0] | 1.86 |
+| po2 |  | median [Q1, Q3] | 113.0 [87.0, 151.0] | 113.0 [87.0, 151.0] | 110.0 [82.0, 151.0] | 111.0 [84.2, 149.5] | 119.0 [84.0, 157.0] | 115.0 [88.0, 152.0] | 1.87 |
+| ph |  | median [Q1, Q3] | 7.37 [7.32, 7.42] | 7.37 [7.32, 7.42] | 7.37 [7.30, 7.42] | 7.37 [7.32, 7.41] | 7.37 [7.31, 7.42] | 7.37 [7.32, 7.42] | 1.23 |
+| lactate |  | median [Q1, Q3] | 1.90 [1.30, 3.10] | 1.90 [1.30, 3.00] | 1.90 [1.20, 3.60] | 2.15 [1.40, 3.50] | 2.10 [1.50, 3.50] | 2.10 [1.30, 3.18] | 42.65 |
+| hemoglobin |  | median [Q1, Q3] | 10.2 [9.00, 11.5] | 10.2 [9.00, 11.5] | 9.70 [8.40, 11.1] | 10.0 [8.80, 11.2] | 10.0 [8.90, 11.3] | 10.5 [9.20, 11.7] | 3.18 |
+| creatinine |  | median [Q1, Q3] | 1.00 [0.80, 1.60] | 1.00 [0.80, 1.50] | 1.30 [0.90, 2.60] | 1.00 [0.80, 1.70] | 1.00 [0.80, 1.60] | 1.00 [0.80, 1.60] | 3.15 |
+| albumin |  | median [Q1, Q3] | 3.00 [2.50, 3.60] | 3.00 [2.50, 3.60] | 2.90 [2.30, 3.50] | 3.00 [2.50, 3.70] | 3.00 [2.60, 3.65] | 3.10 [2.58, 3.80] | 78.39 |
+| bilirubin_total |  | median [Q1, Q3] | 0.80 [0.40, 1.80] | 0.80 [0.40, 1.80] | 0.80 [0.40, 1.73] | 0.80 [0.45, 2.10] | 1.00 [0.50, 2.27] | 0.80 [0.50, 2.00] | 65.0 |
+| bmi |  | median [Q1, Q3] | 28.1 [24.6, 32.4] | 28.2 [24.7, 32.5] | 28.1 [24.7, 33.4] | 28.4 [25.1, 32.3] | 24.4 [22.5, 27.6] | 28.1 [24.6, 32.1] | 11.51 |
+| hidden_hypoxemia |  | n (%) | 173 (2.1%) | 129 (2.0%) | 20 (2.7%) | 9 (2.7%) | 10 (4.3%) | 5 (1.3%) | 0.0 |
+| female |  | n (%) | 2,950 (35.9%) | 2,274 (34.8%) | 340 (46.0%) | 124 (37.5%) | 74 (32.0%) | 138 (35.5%) | 0.0 |
+| hospital_expire_flag |  | n (%) | 1,449 (17.6%) | 1,110 (17.0%) | 175 (23.7%) | 56 (16.9%) | 46 (19.9%) | 62 (15.9%) | 0.0 |
+| norepinephrine |  | n (%) | 1,583 (19.3%) | 1,248 (19.1%) | 159 (21.5%) | 55 (16.6%) | 45 (19.5%) | 76 (19.5%) | 0.0 |
+| epinephrine |  | n (%) | 920 (11.2%) | 726 (11.1%) | 82 (11.1%) | 39 (11.8%) | 29 (12.6%) | 44 (11.3%) | 0.0 |
+| phenylephrine |  | n (%) | 1,594 (19.4%) | 1,342 (20.6%) | 84 (11.4%) | 45 (13.6%) | 46 (19.9%) | 77 (19.8%) | 0.0 |
+| vasopressin |  | n (%) | 767 (9.3%) | 578 (8.9%) | 77 (10.4%) | 41 (12.4%) | 27 (11.7%) | 44 (11.3%) | 0.0 |
+| dopamine |  | n (%) | 168 (2.0%) | 133 (2.0%) | 13 (1.8%) | 6 (1.8%) | 5 (2.2%) | 11 (2.8%) | 0.0 |
+| any_vasopressor |  | n (%) | 3,425 (41.7%) | 2,766 (42.4%) | 267 (36.1%) | 122 (36.9%) | 102 (44.2%) | 168 (43.2%) | 0.0 |
+| invasive_ventilation |  | n (%) | 5,767 (70.2%) | 4,605 (70.5%) | 479 (64.8%) | 235 (71.0%) | 166 (71.9%) | 282 (72.5%) | 0.0 |
+| noninvasive_ventilation |  | n (%) | 108 (1.3%) | 86 (1.3%) | 19 (2.6%) | 1 (0.3%) | 0 (0.0%) | 2 (0.5%) | 0.0 |
+| covid_admission |  | n (%) | 170 (2.1%) | 84 (1.3%) | 50 (6.8%) | 17 (5.1%) | 7 (3.0%) | 12 (3.1%) | 0.0 |
+
+: Output of `src/p07_build_cohorts.py`: `table_one.csv`.
+
+
+# p08: `src/p08_error_association.py`
+
+## What the script does (its docstring)
+
+```
+Aim 1: how clinical variables, race above all, relate to pulse oximeter error (SpO2 - SaO2).
+
+Analyses (literature/models.md)
+--------
+1. Bland-Altman by race: mean bias and 95% limits of agreement, using the repeated-measures
+   method for several pairs per patient (BlandAltman2007).
+2. Hidden hypoxemia rate by race (Wong2021). Wilson 95% CIs on the Wong cohort, where each
+   admission contributes one pair; plain counts on the primary cohort.
+   Every hidden hypoxemia analysis (2, 4, 6) uses only pairs with SpO2 >= 88%, the only ones
+   that can be hidden hypoxemia (Wong2021); the error analyses (1, 3, 5) use every pair.
+3. Error models, race (reference White) plus covariates:
+   - linear regression: the naive baseline, treating pairs as independent
+   - linear mixed model, random intercept per patient: the main model (BlandAltman2007)
+   - GEE, exchangeable correlation within patient: population-averaged check
+4. Hidden hypoxemia model: GEE logistic regression (odds ratios), linking Aim 1 to Aim 2.
+   statsmodels has no frequentist mixed logistic model; GEE handles the repeated pairs.
+5. Device noise by race: spread of the mixed model's residuals per race group, compared with
+   a Brown-Forsythe test (Valbuena2022 reported more noise, not only bias, in Black patients).
+6. COVID check: hidden hypoxemia by anchor_year_group with and without a COVID-19 admission
+   (p07's covid_admission), which explains its rise in 2020-2022.
+7. True saturation at each displayed SpO2 (88-100%), by race: the mean SaO2 and the hidden
+   hypoxemia rate, with 95% CIs from resampling patients. The clinician's view, as in
+   Sjoding2020 and Wong2021: "when the monitor shows 90%, what is the true value?". It
+   conditions on the displayed SpO2, so the error's trend across SpO2 partly reflects that
+   selection, not only device behavior.
+
+Covariates are the published candidates in CANDIDATE_COVARIATES that are missing in at most
+30% of the primary cohort (Mettler2024's rule). pO2 is left out on purpose: it nearly
+determines SaO2, so adjusting for it would remove the error being studied.
+
+Cohorts (from p07's flags, race known)
+-------
+primary                  every pair with the SpO2 <= 10 min before the ABG
+wong                     sensitivity: first pair per admission, SpO2 <= 5 min (Wong2021)
+primary_without_covid    sensitivity: the primary cohort without COVID-19 admissions, which
+                         hold over a quarter of the hidden hypoxemia cases (Fawzy2022)
+Missing covariates: complete cases; the primary cohort is also fit with missing-value
+indicators (Wong2021) as a sensitivity analysis.
+
+Outputs (association_dir from config/paths.yml; reads cohorts_dir)
+-------
+covariates.csv, fit_sizes.csv (pairs, cases and COVID pairs each fit kept), bland_altman.csv,
+hidden_hypoxemia_rates.csv, coefficients.csv, residual_spread_by_race.csv, covid_check.csv,
+saturation_by_spo2.csv, saturation_by_spo2.png, run_settings.json
+```
+
+## Run log
+
+*No log for this step in the bundle.*
+
+## Outputs
+
+**Repeated-measures Bland-Altman, by cohort and race**
+
+| cohort | race_group | pairs | patients | bias | sd_between_patient | sd_within_patient | sd_total | loa_lower | loa_upper |
+|---------------------|----------|-----|--------|-----|------------------|-----------------|--------|---------|---------|
+| primary | Overall | 21279 | 8218 | 1.359 | 1.521 | 2.805 | 3.191 | -4.895 | 7.613 |
+| primary | White | 16689 | 6532 | 1.22 | 1.5 | 2.761 | 3.142 | -4.938 | 7.379 |
+| primary | Black | 1892 | 741 | 2.039 | 1.41 | 2.66 | 3.011 | -3.862 | 7.941 |
+| primary | Hispanic | 954 | 332 | 1.66 | 1.644 | 3.15 | 3.553 | -5.304 | 8.625 |
+| primary | Asian | 639 | 231 | 1.706 | 1.651 | 3.185 | 3.588 | -5.326 | 8.738 |
+| primary | Other | 1105 | 392 | 1.817 | 1.618 | 3.029 | 3.434 | -4.913 | 8.548 |
+| wong | Overall | 5919 | 5719 | 1.584 | 1.083 | 2.74 | 2.946 | -4.191 | 7.359 |
+| wong | White | 4663 | 4523 | 1.464 | 1.246 | 2.516 | 2.807 | -4.038 | 6.966 |
+| wong | Black | 561 | 532 | 2.184 | 1.707 | 2.311 | 2.873 | -3.447 | 7.815 |
+| wong | Hispanic | 244 | 237 | 2.119 | 2.526 | 2.646 | 3.658 | -5.051 | 9.289 |
+| wong | Asian | 177 | 167 | 2.107 | 2.839 | 2.975 | 4.112 | -5.953 | 10.167 |
+| wong | Other | 274 | 265 | 1.584 | 0.0 | 4.773 | 4.773 | -7.77 | 10.938 |
+| primary_without_covid | Overall | 20352 | 8049 | 1.292 | 1.487 | 2.783 | 3.156 | -4.893 | 7.478 |
+| primary_without_covid | White | 16251 | 6448 | 1.184 | 1.49 | 2.746 | 3.124 | -4.938 | 7.306 |
+| primary_without_covid | Black | 1709 | 692 | 1.996 | 1.436 | 2.652 | 3.015 | -3.914 | 7.906 |
+| primary_without_covid | Hispanic | 835 | 315 | 1.434 | 1.13 | 3.323 | 3.51 | -5.447 | 8.314 |
+| primary_without_covid | Asian | 627 | 224 | 1.64 | 1.205 | 3.191 | 3.411 | -5.046 | 8.325 |
+| primary_without_covid | Other | 930 | 380 | 1.53 | 1.8 | 2.726 | 3.267 | -4.872 | 7.933 |
+
+: Output of `src/p08_error_association.py`: `bland_altman.csv`.
+
+
+**Candidate covariates and missingness (included if <= 30%)**
+
+| covariate | evidence | missing_pct | included |
+|----------------------|----------------------------------|-----------|--------|
+| age_at_abg | Martins2024, Sato2025 | 0.0 | 1 |
+| female | Martins2024, Sato2025 | 0.0 | 1 |
+| bmi | Sato2025 | 7.12 | 1 |
+| heart_rate | Martins2024, Sato2025 | 14.72 | 1 |
+| respiratory_rate | Mettler2024, Martins2024, Sato2025 | 16.2 | 1 |
+| mean_arterial_pressure | Martins2024, Sato2025 | 20.33 | 1 |
+| temperature | Martins2024, Sato2025 | 29.63 | 1 |
+| fio2 | Gottlieb2022 | 13.3 | 1 |
+| hemoglobin | Mettler2024, Martins2024 | 1.74 | 1 |
+| creatinine | Mettler2024, Martins2024 | 1.58 | 1 |
+| lactate | Martins2024 | 45.57 | 0 |
+| albumin | Martins2024 | 75.03 | 0 |
+| bilirubin_total | narrative reviews | 54.25 | 0 |
+| pco2 | Mettler2024 | 1.53 | 1 |
+| ph | Mettler2024 | 0.88 | 1 |
+| any_vasopressor | Sato2025 | 0.0 | 1 |
+| invasive_ventilation | Sato2025 | 0.0 | 1 |
+| covid_admission | Fawzy2022 | 0.0 | 1 |
+
+: Output of `src/p08_error_association.py`: `covariates.csv`.
+
+
+**Pairs and patients in each model fit**
+
+| cohort | analysis | pairs | patients | cases | covid_pairs | covid_cases |
+|---------------------|------------------|-----|--------|-----|-----------|-----------|
+| primary | complete_case | 9075 | 4385 | 156 | 382 | 41 |
+| wong | complete_case | 2270 | 2243 | 38 | 39 | 6 |
+| primary_without_covid | complete_case | 8693 | 4296 | 115 | 0 | 0 |
+| primary | missing_indicators | 21279 | 8218 | 429 | 927 | 94 |
+
+: Output of `src/p08_error_association.py`: `fit_sizes.csv`.
+
+
+**Mixed model, primary cohort: complete cases and missing-value flags**
+
+| analysis | term | estimate | ci_lower | ci_upper | p_value | pairs |
+|------------------|----------------------|--------|--------|--------|-------|-----|
+| complete_case | Intercept | 11.078 | 3.968 | 18.188 | 0.002 | 9075 |
+| complete_case | race: Asian | 0.142 | -0.263 | 0.547 | 0.492 | 9075 |
+| complete_case | race: Black | 0.849 | 0.602 | 1.097 | 0.0 | 9075 |
+| complete_case | race: Hispanic | 0.226 | -0.118 | 0.569 | 0.198 | 9075 |
+| complete_case | race: Other | 0.228 | -0.103 | 0.56 | 0.177 | 9075 |
+| complete_case | age_at_abg | -0.003 | -0.009 | 0.002 | 0.234 | 9075 |
+| complete_case | female | -0.148 | -0.295 | -0.0 | 0.05 | 9075 |
+| complete_case | bmi | 0.003 | -0.008 | 0.015 | 0.546 | 9075 |
+| complete_case | heart_rate | -0.008 | -0.012 | -0.004 | 0.0 | 9075 |
+| complete_case | respiratory_rate | -0.01 | -0.02 | 0.0 | 0.054 | 9075 |
+| complete_case | mean_arterial_pressure | 0.002 | -0.003 | 0.007 | 0.513 | 9075 |
+| complete_case | temperature | -0.308 | -0.392 | -0.225 | 0.0 | 9075 |
+| complete_case | fio2 | -0.014 | -0.017 | -0.011 | 0.0 | 9075 |
+| complete_case | hemoglobin | -0.045 | -0.083 | -0.007 | 0.019 | 9075 |
+| complete_case | creatinine | -0.069 | -0.12 | -0.017 | 0.009 | 9075 |
+| complete_case | pco2 | 0.019 | 0.011 | 0.027 | 0.0 | 9075 |
+| complete_case | ph | 0.425 | -0.499 | 1.349 | 0.367 | 9075 |
+| complete_case | any_vasopressor | 0.147 | 0.013 | 0.28 | 0.031 | 9075 |
+| complete_case | invasive_ventilation | -0.282 | -0.446 | -0.117 | 0.001 | 9075 |
+| complete_case | covid_admission | 0.848 | 0.392 | 1.304 | 0.0 | 9075 |
+| complete_case | sd_patient | 1.253 |  |  |  | 9075 |
+| complete_case | sd_residual | 2.434 |  |  |  | 9075 |
+| missing_indicators | Intercept | 7.419 | 2.225 | 12.612 | 0.005 | 21279 |
+| missing_indicators | race: Asian | 0.454 | 0.125 | 0.784 | 0.007 | 21279 |
+| missing_indicators | race: Black | 0.663 | 0.471 | 0.855 | 0.0 | 21279 |
+| missing_indicators | race: Hispanic | 0.281 | 0.01 | 0.552 | 0.042 | 21279 |
+| missing_indicators | race: Other | 0.181 | -0.074 | 0.436 | 0.165 | 21279 |
+| missing_indicators | age_at_abg | -0.006 | -0.01 | -0.002 | 0.006 | 21279 |
+| missing_indicators | female | -0.117 | -0.232 | -0.003 | 0.045 | 21279 |
+| missing_indicators | bmi | -0.006 | -0.015 | 0.003 | 0.215 | 21279 |
+| missing_indicators | heart_rate | -0.007 | -0.01 | -0.004 | 0.0 | 21279 |
+| missing_indicators | respiratory_rate | -0.009 | -0.017 | -0.002 | 0.019 | 21279 |
+| missing_indicators | mean_arterial_pressure | 0.002 | -0.002 | 0.006 | 0.291 | 21279 |
+| missing_indicators | temperature | -0.262 | -0.332 | -0.192 | 0.0 | 21279 |
+| missing_indicators | fio2 | -0.01 | -0.012 | -0.007 | 0.0 | 21279 |
+| missing_indicators | hemoglobin | -0.044 | -0.072 | -0.016 | 0.002 | 21279 |
+| missing_indicators | creatinine | -0.064 | -0.103 | -0.025 | 0.001 | 21279 |
+| missing_indicators | pco2 | 0.02 | 0.014 | 0.025 | 0.0 | 21279 |
+| missing_indicators | ph | 0.678 | 0.04 | 1.315 | 0.037 | 21279 |
+| missing_indicators | any_vasopressor | 0.078 | -0.023 | 0.179 | 0.132 | 21279 |
+| missing_indicators | invasive_ventilation | -0.157 | -0.28 | -0.034 | 0.012 | 21279 |
+| missing_indicators | covid_admission | 0.792 | 0.439 | 1.146 | 0.0 | 21279 |
+| missing_indicators | sd_patient | 1.345 |  |  |  | 21279 |
+| missing_indicators | sd_residual | 2.837 |  |  |  | 21279 |
+
+: Output of `src/p08_error_association.py`: `coefficients.csv`.
+
+
+**Hidden hypoxemia rates by race**
+
+| cohort | race_group | pairs | cases | rate_pct | ci_lower_pct | ci_upper_pct |
+|-------|----------|-----|-----|--------|------------|------------|
+| wong | Overall | 5919 | 131 | 2.213 | 1.868 | 2.62 |
+| wong | White | 4663 | 92 | 1.973 | 1.612 | 2.413 |
+| wong | Black | 561 | 19 | 3.387 | 2.179 | 5.229 |
+| wong | Hispanic | 244 | 9 | 3.689 | 1.952 | 6.86 |
+| wong | Asian | 177 | 5 | 2.825 | 1.213 | 6.441 |
+| wong | Other | 274 | 6 | 2.19 | 1.007 | 4.694 |
+| primary | Overall | 20748 | 429 | 2.068 |  |  |
+| primary | White | 16276 | 294 | 1.806 |  |  |
+| primary | Black | 1847 | 48 | 2.599 |  |  |
+| primary | Hispanic | 926 | 30 | 3.24 |  |  |
+| primary | Asian | 620 | 13 | 2.097 |  |  |
+| primary | Other | 1079 | 44 | 4.078 |  |  |
+
+: Output of `src/p08_error_association.py`: `hidden_hypoxemia_rates.csv`.
+
+
+**Residual spread by race (Brown-Forsythe)**
+
+| race_group | pairs | residual_sd | statistic | p_value |
+|-------------------|--------|-----------|---------|-------|
+| White | 7.12e+03 | 2.17 |  |  |
+| Black | 785.0 | 2.437 |  |  |
+| Hispanic | 413.0 | 2.487 |  |  |
+| Asian | 297.0 | 2.717 |  |  |
+| Other | 455.0 | 2.555 |  |  |
+| Brown-Forsythe test |  |  | 3.424 | 0.008 |
+
+: Output of `src/p08_error_association.py`: `residual_spread_by_race.csv`.
+
+
+**Hidden hypoxemia by year group and COVID-19 admission**
+
+| anchor_year_group | covid_admission | pairs | patients | cases | rate_pct |
+|-----------------|---------------|-----|--------|-----|--------|
+| 2008 - 2010 | 0 | 7119 | 2870 | 116 | 1.63 |
+| 2008 - 2010 | 1 | 81 | 31 | 2 | 2.47 |
+| 2011 - 2013 | 0 | 5246 | 2073 | 81 | 1.54 |
+| 2011 - 2013 | 1 | 23 | 11 | 3 | 13.04 |
+| 2014 - 2016 | 0 | 4806 | 1905 | 70 | 1.46 |
+| 2014 - 2016 | 1 | 130 | 16 | 7 | 5.38 |
+| 2017 - 2019 | 0 | 3959 | 1491 | 91 | 2.3 |
+| 2017 - 2019 | 1 | 29 | 23 | 4 | 13.79 |
+| 2020 - 2022 | 0 | 2705 | 1061 | 52 | 1.92 |
+| 2020 - 2022 | 1 | 1234 | 146 | 144 | 11.67 |
+
+: Output of `src/p08_error_association.py`: `covid_check.csv`.
+
+
+![True saturation by displayed SpO2, White and Black patients. Output of `src/p08_error_association.py`: `saturation_by_spo2.png`.](figures/saturation_by_spo2.png){width=95%}
+
+# p09: `src/p09_hidden_hypoxemia_prediction.py`
+
+## What the script does (its docstring)
+
+```
+Aim 2: predict hidden hypoxemia (SpO2 >= 88% with SaO2 < 88%; Wong2021) at the bedside.
+
+Positive class: hidden hypoxemia (1). Unit of analysis: one SpO2-SaO2 pair. Index time: the
+ABG draw; every predictor is known before it.
+
+Data
+----
+The primary cohort from p07 (every pair with the SpO2 <= 10 min before the ABG), all races,
+restricted to a displayed SpO2 >= 88%: only those readings can be hidden hypoxemia, and the
+question is whether such a reassuring reading can be trusted (Wong2021). Predictors are the columns whose
+    role is `bedside`. Values from the ABG's own specimen
+(`from_abg`), discharge codes (`after_abg`, e.g. COVID-19) and the outcomes are never
+predictors. Splits are by patient (p07): development = train + validation, test held out.
+The random split is the primary analysis; the temporal split (later years as test) is a
+robustness check.
+
+Models (literature/models.md)
+------
+prevalence           reference: every pair gets the development prevalence
+spo2_only            logistic regression on SpO2 alone: the clinical baseline
+logistic             logistic regression on every predictor (L2, sklearn's default): the
+                     simple interpretable model
+elastic_net          penalized logistic regression
+random_forest        (SaO2Prediction2025)
+xgboost              gradient boosting (best model in Sato2025)
+xgboost_sao2         gradient boosting that predicts SaO2, turned into P(SaO2 < 88%)
+                     (SaO2Prediction2025); learns from every pair's SaO2, not only the labels
+Learned models other than the SpO2 baseline are fit without and with race as a predictor:
+the planned sensitivity analysis. Linear models fill missing values with the development
+median plus a missing-value indicator, then standardize; tree models use missing values
+directly. All of it is fit inside each training fold. No class weights or resampling, so
+probabilities stay calibrated.
+
+Selection (development data only; test untouched until fixed)
+---------
+Every setting in GRIDS is scored by CV_FOLDS-fold cross-validation within development,
+folds by patient; the setting with the best mean fold AUPRC is kept. Its out-of-fold
+predictions set the threshold (the one that flags SENSITIVITY_TARGET of development cases).
+The model is then refit on all of development. The selected model is the variant with the
+best development AUPRC (excluding the reference and the SpO2 baseline).
+
+Evaluation (test set, once)
+----------
+AUROC; AUPRC computed as average precision; Brier score; calibration slope, mean predicted
+vs observed rate, calibration curve; confusion matrix, sensitivity, specificity and PPV at
+the development threshold. 95% CIs by bootstrapping test patients (all of a patient's pairs
+together). Overall and by race group.
+
+Interpretation (random split)
+--------------
+- Logistic regression coefficients (log-odds per 1 SD of each predictor; White reference)
+- Permutation importance of the selected model: the drop in test AUPRC when one predictor's
+  values are shuffled
+- Three test examples explained by the logistic model's per-predictor contributions: the
+  most confident true positive, the most confident false positive, and the most missed case
+- Error patterns: the selected model's true/false positives/negatives compared
+- Race groups within development (out-of-fold), where there are more cases than in test
+
+Outputs (prediction_dir from config/paths.yml; reads cohorts_dir)
+-------
+predictors.csv, tuning.csv, metrics.csv, test_predictions.parquet, development_by_race.csv,
+coefficients.csv, permutation_importance.csv, example_explanations.csv, error_patterns.csv,
+curves.png, calibration.png, run_settings.json
+```
+
+## Run log
+
+*No log for this step in the bundle.*
+
+## Outputs
+
+**Predictors and missingness**
+
+| predictor | missing_pct |
+|-------------------------|-----------|
+| spo2 | 0.0 |
+| prev_sao2 | 18.52 |
+| prev_error | 26.2 |
+| prev_hidden_hypoxemia | 26.2 |
+| age_at_abg | 0.0 |
+| female | 0.0 |
+| heart_rate | 14.8 |
+| respiratory_rate | 16.31 |
+| mean_arterial_pressure | 20.55 |
+| temperature | 29.8 |
+| fio2 | 12.87 |
+| weight | 0.02 |
+| height | 5.31 |
+| prev_pco2 | 2.36 |
+| prev_po2 | 2.36 |
+| prev_ph | 2.24 |
+| prev_lactate | 58.49 |
+| prev_hemoglobin_blood_gas | 18.48 |
+| hemoglobin | 1.69 |
+| prev_carboxyhemoglobin | 95.62 |
+| prev_methemoglobin | 96.49 |
+| creatinine | 1.7 |
+| albumin | 74.39 |
+| bilirubin_total | 52.63 |
+| norepinephrine | 0.0 |
+| epinephrine | 0.0 |
+| phenylephrine | 0.0 |
+| vasopressin | 0.0 |
+| dopamine | 0.0 |
+| any_vasopressor | 0.0 |
+| invasive_ventilation | 0.0 |
+| noninvasive_ventilation | 0.0 |
+| bmi | 6.75 |
+
+: Output of `src/p09_hidden_hypoxemia_prediction.py`: `predictors.csv`.
+
+
+**Cross-validated tuning on development data**
+
+| split | model | with_race | params | cv_auprc_mean | cv_auprc_sd | cv_auroc | chosen |
+|--------|-------------|---------|------------------------------------------------|-------------|-----------|--------|------|
+| random | prevalence | False | {} | 0.023 | 0.001 | 0.493 | True |
+| random | spo2_only | False | {} | 0.148 | 0.021 | 0.799 | True |
+| random | logistic | False | {} | 0.27 | 0.056 | 0.87 | True |
+| random | logistic | True | {} | 0.255 | 0.038 | 0.867 | True |
+| random | elastic_net | False | {'C': 0.01, 'l1_ratio': 0.2} | 0.275 | 0.04 | 0.873 | True |
+| random | elastic_net | False | {'C': 0.01, 'l1_ratio': 0.8} | 0.264 | 0.033 | 0.856 | False |
+| random | elastic_net | False | {'C': 0.1, 'l1_ratio': 0.2} | 0.272 | 0.053 | 0.871 | False |
+| random | elastic_net | False | {'C': 0.1, 'l1_ratio': 0.8} | 0.272 | 0.049 | 0.873 | False |
+| random | elastic_net | False | {'C': 1.0, 'l1_ratio': 0.2} | 0.27 | 0.055 | 0.87 | False |
+| random | elastic_net | False | {'C': 1.0, 'l1_ratio': 0.8} | 0.27 | 0.055 | 0.87 | False |
+| random | elastic_net | True | {'C': 0.01, 'l1_ratio': 0.2} | 0.271 | 0.037 | 0.873 | True |
+| random | elastic_net | True | {'C': 0.01, 'l1_ratio': 0.8} | 0.264 | 0.033 | 0.856 | False |
+| random | elastic_net | True | {'C': 0.1, 'l1_ratio': 0.2} | 0.26 | 0.039 | 0.869 | False |
+| random | elastic_net | True | {'C': 0.1, 'l1_ratio': 0.8} | 0.265 | 0.042 | 0.871 | False |
+| random | elastic_net | True | {'C': 1.0, 'l1_ratio': 0.2} | 0.256 | 0.04 | 0.867 | False |
+| random | elastic_net | True | {'C': 1.0, 'l1_ratio': 0.8} | 0.257 | 0.04 | 0.868 | False |
+| random | random_forest | False | {'min_samples_leaf': 5, 'max_features': 'sqrt'} | 0.285 | 0.04 | 0.872 | False |
+| random | random_forest | False | {'min_samples_leaf': 5, 'max_features': 0.3} | 0.28 | 0.039 | 0.871 | False |
+| random | random_forest | False | {'min_samples_leaf': 20, 'max_features': 'sqrt'} | 0.291 | 0.04 | 0.879 | True |
+| random | random_forest | False | {'min_samples_leaf': 20, 'max_features': 0.3} | 0.289 | 0.037 | 0.878 | False |
+| random | random_forest | False | {'min_samples_leaf': 50, 'max_features': 'sqrt'} | 0.282 | 0.038 | 0.882 | False |
+| random | random_forest | False | {'min_samples_leaf': 50, 'max_features': 0.3} | 0.289 | 0.038 | 0.881 | False |
+| random | random_forest | True | {'min_samples_leaf': 5, 'max_features': 'sqrt'} | 0.284 | 0.042 | 0.873 | False |
+| random | random_forest | True | {'min_samples_leaf': 5, 'max_features': 0.3} | 0.28 | 0.038 | 0.872 | False |
+| random | random_forest | True | {'min_samples_leaf': 20, 'max_features': 'sqrt'} | 0.288 | 0.04 | 0.88 | False |
+| random | random_forest | True | {'min_samples_leaf': 20, 'max_features': 0.3} | 0.289 | 0.041 | 0.88 | True |
+| random | random_forest | True | {'min_samples_leaf': 50, 'max_features': 'sqrt'} | 0.286 | 0.038 | 0.882 | False |
+| random | random_forest | True | {'min_samples_leaf': 50, 'max_features': 0.3} | 0.288 | 0.04 | 0.88 | False |
+| random | xgboost | False | {'max_depth': 3, 'learning_rate': 0.03} | 0.27 | 0.047 | 0.879 | True |
+| random | xgboost | False | {'max_depth': 3, 'learning_rate': 0.1} | 0.237 | 0.044 | 0.86 | False |
+| random | xgboost | False | {'max_depth': 5, 'learning_rate': 0.03} | 0.252 | 0.043 | 0.874 | False |
+| random | xgboost | False | {'max_depth': 5, 'learning_rate': 0.1} | 0.206 | 0.048 | 0.847 | False |
+| random | xgboost | True | {'max_depth': 3, 'learning_rate': 0.03} | 0.272 | 0.046 | 0.88 | True |
+| random | xgboost | True | {'max_depth': 3, 'learning_rate': 0.1} | 0.22 | 0.042 | 0.859 | False |
+| random | xgboost | True | {'max_depth': 5, 'learning_rate': 0.03} | 0.247 | 0.045 | 0.871 | False |
+| random | xgboost | True | {'max_depth': 5, 'learning_rate': 0.1} | 0.197 | 0.04 | 0.836 | False |
+| random | xgboost_sao2 | False | {'max_depth': 3, 'learning_rate': 0.03} | 0.287 | 0.038 | 0.851 | False |
+| random | xgboost_sao2 | False | {'max_depth': 3, 'learning_rate': 0.1} | 0.279 | 0.033 | 0.847 | False |
+| random | xgboost_sao2 | False | {'max_depth': 5, 'learning_rate': 0.03} | 0.296 | 0.037 | 0.851 | True |
+| random | xgboost_sao2 | False | {'max_depth': 5, 'learning_rate': 0.1} | 0.261 | 0.036 | 0.841 | False |
+| random | xgboost_sao2 | True | {'max_depth': 3, 'learning_rate': 0.03} | 0.285 | 0.034 | 0.85 | False |
+| random | xgboost_sao2 | True | {'max_depth': 3, 'learning_rate': 0.1} | 0.282 | 0.04 | 0.848 | False |
+| random | xgboost_sao2 | True | {'max_depth': 5, 'learning_rate': 0.03} | 0.29 | 0.035 | 0.848 | True |
+| random | xgboost_sao2 | True | {'max_depth': 5, 'learning_rate': 0.1} | 0.262 | 0.04 | 0.845 | False |
+| temporal | prevalence | False | {} | 0.017 | 0.001 | 0.491 | True |
+| temporal | spo2_only | False | {} | 0.133 | 0.036 | 0.797 | True |
+| temporal | logistic | False | {} | 0.195 | 0.047 | 0.859 | True |
+| temporal | logistic | True | {} | 0.191 | 0.045 | 0.857 | True |
+| temporal | elastic_net | False | {'C': 0.01, 'l1_ratio': 0.2} | 0.201 | 0.052 | 0.866 | False |
+| temporal | elastic_net | False | {'C': 0.01, 'l1_ratio': 0.8} | 0.21 | 0.067 | 0.837 | True |
+| temporal | elastic_net | False | {'C': 0.1, 'l1_ratio': 0.2} | 0.196 | 0.045 | 0.861 | False |
+| temporal | elastic_net | False | {'C': 0.1, 'l1_ratio': 0.8} | 0.197 | 0.045 | 0.863 | False |
+| temporal | elastic_net | False | {'C': 1.0, 'l1_ratio': 0.2} | 0.195 | 0.047 | 0.859 | False |
+| temporal | elastic_net | False | {'C': 1.0, 'l1_ratio': 0.8} | 0.195 | 0.047 | 0.86 | False |
+| temporal | elastic_net | True | {'C': 0.01, 'l1_ratio': 0.2} | 0.201 | 0.051 | 0.866 | False |
+| temporal | elastic_net | True | {'C': 0.01, 'l1_ratio': 0.8} | 0.21 | 0.067 | 0.837 | True |
+| temporal | elastic_net | True | {'C': 0.1, 'l1_ratio': 0.2} | 0.193 | 0.044 | 0.86 | False |
+| temporal | elastic_net | True | {'C': 0.1, 'l1_ratio': 0.8} | 0.196 | 0.044 | 0.862 | False |
+| temporal | elastic_net | True | {'C': 1.0, 'l1_ratio': 0.2} | 0.191 | 0.044 | 0.857 | False |
+| temporal | elastic_net | True | {'C': 1.0, 'l1_ratio': 0.8} | 0.192 | 0.044 | 0.858 | False |
+
+: Output of `src/p09_hidden_hypoxemia_prediction.py`: `tuning.csv`. First 60 of 88 rows.
+
+
+**Test-set metrics, random split, overall**
+
+| model | with_race | auroc | auprc | brier | calibration_slope | sensitivity | specificity | ppv | selected |
+|-------------|---------|-----|-----|-----|-----------------|-----------|-----------|-----|--------|
+| prevalence | False | 0.5 | 0.02 | 0.02 |  | 1.0 | 0.0 | 0.02 | False |
+| spo2_only | False | 0.873 | 0.218 | 0.017 | 1.278 | 0.885 | 0.673 | 0.053 | False |
+| logistic | False | 0.907 | 0.298 | 0.017 | 1.021 | 0.872 | 0.783 | 0.077 | False |
+| logistic | True | 0.908 | 0.286 | 0.017 | 1.029 | 0.859 | 0.777 | 0.074 | False |
+| elastic_net | False | 0.91 | 0.3 | 0.017 | 1.225 | 0.859 | 0.794 | 0.08 | False |
+| elastic_net | True | 0.911 | 0.298 | 0.017 | 1.231 | 0.859 | 0.796 | 0.081 | False |
+| random_forest | False | 0.909 | 0.308 | 0.017 | 1.401 | 0.846 | 0.794 | 0.079 | False |
+| random_forest | True | 0.912 | 0.299 | 0.017 | 1.27 | 0.846 | 0.803 | 0.082 | False |
+| xgboost | False | 0.91 | 0.298 | 0.017 | 1.095 | 0.859 | 0.786 | 0.077 | False |
+| xgboost | True | 0.906 | 0.291 | 0.017 | 1.08 | 0.859 | 0.785 | 0.077 | False |
+| xgboost_sao2 | False | 0.899 | 0.31 | 0.017 | 0.599 | 0.885 | 0.734 | 0.065 | True |
+| xgboost_sao2 | True | 0.901 | 0.32 | 0.017 | 0.608 | 0.885 | 0.736 | 0.065 | False |
+
+: Output of `src/p09_hidden_hypoxemia_prediction.py`: `metrics.csv`.
+
+
+**Temporal split (test on 2020-2022), overall**
+
+| model | with_race | auroc | auprc | calibration_slope | observed_rate | mean_predicted |
+|-------------|---------|-----|-----|-----------------|-------------|--------------|
+| prevalence | False | 0.5 | 0.05 |  | 0.05 | 0.017 |
+| spo2_only | False | 0.826 | 0.26 | 1.079 | 0.05 | 0.022 |
+| logistic | False | 0.879 | 0.375 | 0.987 | 0.05 | 0.04 |
+| logistic | True | 0.877 | 0.375 | 0.978 | 0.05 | 0.038 |
+| elastic_net | False | 0.874 | 0.387 | 1.336 | 0.05 | 0.029 |
+| elastic_net | True | 0.874 | 0.387 | 1.336 | 0.05 | 0.029 |
+| random_forest | False | 0.875 | 0.411 | 1.145 | 0.05 | 0.03 |
+| random_forest | True | 0.873 | 0.402 | 1.12 | 0.05 | 0.03 |
+| xgboost | False | 0.872 | 0.385 | 0.944 | 0.05 | 0.035 |
+| xgboost | True | 0.869 | 0.381 | 0.922 | 0.05 | 0.034 |
+| xgboost_sao2 | False | 0.865 | 0.39 | 0.525 | 0.05 | 0.026 |
+| xgboost_sao2 | True | 0.863 | 0.388 | 0.521 | 0.05 | 0.025 |
+
+: Output of `src/p09_hidden_hypoxemia_prediction.py`: `metrics.csv`.
+
+
+**Development out-of-fold results by race (selected model)**
+
+| group | pairs | patients | cases | auroc | auprc | sensitivity | ppv |
+|--------|-----|--------|-----|-----|-----|-----------|-----|
+| Overall | 21509 | 8157 | 492 | 0.851 | 0.286 | 0.801 | 0.067 |
+| White | 13781 | 5451 | 238 | 0.83 | 0.205 | 0.744 | 0.051 |
+| Black | 1600 | 620 | 43 | 0.873 | 0.326 | 0.837 | 0.084 |
+| Hispanic | 813 | 274 | 27 | 0.849 | 0.444 | 0.815 | 0.101 |
+| Asian | 558 | 200 | 11 | 0.57 | 0.081 | 0.455 | 0.037 |
+| Other | 952 | 323 | 42 | 0.86 | 0.422 | 0.857 | 0.108 |
+| Unknown | 3805 | 1308 | 131 | 0.893 | 0.379 | 0.901 | 0.089 |
+
+: Output of `src/p09_hidden_hypoxemia_prediction.py`: `development_by_race.csv`.
+
+
+**Logistic regression coefficients (per 1 SD)**
+
+| term | coefficient_per_sd | odds_ratio_per_sd | development_mean | development_sd |
+|------------------------------------------|------------------|-----------------|----------------|--------------|
+| intercept | -4.969 |  |  |  |
+| spo2 | -0.929 | 0.395 | 97.208 | 2.866 |
+| any_vasopressor | 0.305 | 1.357 | 0.449 | 0.497 |
+| missingindicator_prev_sao2 | 0.298 | 1.347 | 0.184 | 0.387 |
+| prev_sao2 | -0.296 | 0.744 | 95.633 | 2.843 |
+| invasive_ventilation | -0.264 | 0.768 | 0.713 | 0.452 |
+| epinephrine | -0.255 | 0.775 | 0.13 | 0.336 |
+| age_at_abg | -0.241 | 0.786 | 64.479 | 14.854 |
+| prev_error | 0.237 | 1.268 | 1.595 | 2.6 |
+| fio2 | 0.23 | 1.259 | 53.663 | 17.749 |
+| norepinephrine | -0.216 | 0.805 | 0.255 | 0.436 |
+| hemoglobin | -0.202 | 0.817 | 9.829 | 1.761 |
+| weight | -0.193 | 0.824 | 86.892 | 23.481 |
+| phenylephrine | -0.172 | 0.842 | 0.156 | 0.363 |
+| missingindicator_prev_carboxyhemoglobin | 0.14 | 1.15 | 0.958 | 0.2 |
+| vasopressin | 0.12 | 1.128 | 0.154 | 0.361 |
+| missingindicator_fio2 | 0.114 | 1.121 | 0.129 | 0.335 |
+| prev_pco2 | 0.114 | 1.121 | 41.887 | 10.044 |
+| missingindicator_prev_methemoglobin | -0.107 | 0.898 | 0.964 | 0.185 |
+| heart_rate | 0.107 | 1.113 | 86.291 | 15.758 |
+| temperature | -0.107 | 0.898 | 36.877 | 0.647 |
+| missingindicator_bilirubin_total | -0.105 | 0.901 | 0.525 | 0.499 |
+| bmi | 0.098 | 1.103 | 29.382 | 5.998 |
+| mean_arterial_pressure | 0.096 | 1.101 | 74.281 | 11.087 |
+| missingindicator_creatinine | -0.086 | 0.917 | 0.016 | 0.127 |
+| albumin | -0.085 | 0.918 | 2.823 | 0.348 |
+| dopamine | -0.085 | 0.919 | 0.019 | 0.136 |
+| bilirubin_total | 0.072 | 1.074 | 2.335 | 4.645 |
+| missingindicator_hemoglobin | 0.071 | 1.074 | 0.016 | 0.126 |
+| height | 0.065 | 1.067 | 170.576 | 9.947 |
+| missingindicator_mean_arterial_pressure | 0.06 | 1.062 | 0.205 | 0.403 |
+| missingindicator_temperature | 0.059 | 1.061 | 0.292 | 0.455 |
+| missingindicator_weight | -0.058 | 0.943 | 0.0 | 0.014 |
+| missingindicator_prev_ph | 0.056 | 1.058 | 0.022 | 0.147 |
+| missingindicator_prev_hidden_hypoxemia | 0.055 | 1.057 | 0.262 | 0.44 |
+| missingindicator_prev_error | 0.055 | 1.057 | 0.262 | 0.44 |
+| missingindicator_height | 0.05 | 1.051 | 0.053 | 0.224 |
+| prev_carboxyhemoglobin | 0.05 | 1.051 | 1.001 | 0.169 |
+| prev_hidden_hypoxemia | 0.034 | 1.035 | 0.016 | 0.124 |
+| creatinine | 0.031 | 1.032 | 1.601 | 1.286 |
+| prev_ph | -0.025 | 0.975 | 7.374 | 0.082 |
+| noninvasive_ventilation | -0.022 | 0.979 | 0.012 | 0.109 |
+| prev_lactate | -0.02 | 0.98 | 2.479 | 1.799 |
+| prev_hemoglobin_blood_gas | -0.019 | 0.981 | 9.566 | 1.57 |
+| respiratory_rate | -0.019 | 0.982 | 20.139 | 5.707 |
+| prev_po2 | 0.016 | 1.016 | 128.682 | 77.47 |
+| missingindicator_heart_rate | -0.016 | 0.984 | 0.148 | 0.355 |
+| missingindicator_prev_pco2 | -0.015 | 0.985 | 0.023 | 0.151 |
+| missingindicator_prev_po2 | -0.015 | 0.985 | 0.023 | 0.151 |
+| prev_methemoglobin | 0.014 | 1.014 | 0.024 | 0.335 |
+| missingindicator_bmi | 0.012 | 1.012 | 0.067 | 0.251 |
+| missingindicator_prev_lactate | 0.011 | 1.011 | 0.584 | 0.493 |
+| missingindicator_prev_hemoglobin_blood_gas | -0.01 | 0.99 | 0.186 | 0.389 |
+| female | -0.009 | 0.991 | 0.339 | 0.473 |
+| missingindicator_albumin | -0.008 | 0.992 | 0.743 | 0.437 |
+| missingindicator_respiratory_rate | 0.003 | 1.003 | 0.164 | 0.37 |
+
+: Output of `src/p09_hidden_hypoxemia_prediction.py`: `coefficients.csv`.
+
+
+**Permutation importance (selected model)**
+
+| predictor | auprc_drop_mean | auprc_drop_sd | model | with_race |
+|-------------------------|---------------|-------------|------------|---------|
+| spo2 | 0.258 | 0.01 | xgboost_sao2 | False |
+| prev_error | 0.023 | 0.016 | xgboost_sao2 | False |
+| prev_sao2 | 0.021 | 0.015 | xgboost_sao2 | False |
+| prev_po2 | 0.021 | 0.027 | xgboost_sao2 | False |
+| fio2 | 0.01 | 0.004 | xgboost_sao2 | False |
+| mean_arterial_pressure | 0.01 | 0.002 | xgboost_sao2 | False |
+| albumin | 0.009 | 0.004 | xgboost_sao2 | False |
+| bmi | 0.008 | 0.003 | xgboost_sao2 | False |
+| weight | 0.005 | 0.003 | xgboost_sao2 | False |
+| creatinine | 0.004 | 0.001 | xgboost_sao2 | False |
+| prev_methemoglobin | 0.003 | 0.002 | xgboost_sao2 | False |
+| prev_pco2 | 0.002 | 0.005 | xgboost_sao2 | False |
+| epinephrine | 0.002 | 0.002 | xgboost_sao2 | False |
+| prev_lactate | 0.002 | 0.005 | xgboost_sao2 | False |
+| temperature | 0.002 | 0.005 | xgboost_sao2 | False |
+| bilirubin_total | 0.002 | 0.008 | xgboost_sao2 | False |
+| age_at_abg | 0.001 | 0.013 | xgboost_sao2 | False |
+| heart_rate | 0.001 | 0.002 | xgboost_sao2 | False |
+| prev_carboxyhemoglobin | 0.001 | 0.001 | xgboost_sao2 | False |
+| hemoglobin | 0.001 | 0.006 | xgboost_sao2 | False |
+| phenylephrine | 0.001 | 0.002 | xgboost_sao2 | False |
+| invasive_ventilation | 0.001 | 0.002 | xgboost_sao2 | False |
+| noninvasive_ventilation | 0.0 | 0.0 | xgboost_sao2 | False |
+| dopamine | -0.0 | 0.001 | xgboost_sao2 | False |
+| vasopressin | -0.0 | 0.002 | xgboost_sao2 | False |
+| any_vasopressor | -0.0 | 0.001 | xgboost_sao2 | False |
+| norepinephrine | -0.0 | 0.0 | xgboost_sao2 | False |
+| female | -0.0 | 0.0 | xgboost_sao2 | False |
+| height | -0.0 | 0.002 | xgboost_sao2 | False |
+| prev_hidden_hypoxemia | -0.001 | 0.001 | xgboost_sao2 | False |
+| respiratory_rate | -0.002 | 0.002 | xgboost_sao2 | False |
+| prev_hemoglobin_blood_gas | -0.002 | 0.002 | xgboost_sao2 | False |
+| prev_ph | -0.003 | 0.003 | xgboost_sao2 | False |
+
+: Output of `src/p09_hidden_hypoxemia_prediction.py`: `permutation_importance.csv`.
+
+
+**Error patterns of the selected model on test**
+
+| result | pairs | median_spo2 | median_prev_sao2 | median_prev_error | median_mean_arterial_pressure | median_heart_rate | median_temperature | median_fio2 | median_hemoglobin | median_age_at_abg | any_vasopressor_pct | invasive_ventilation_pct | female_pct | black_pct | model | with_race |
+|--------------|-----|-----------|----------------|-----------------|-----------------------------|-----------------|------------------|-----------|-----------------|-----------------|-------------------|------------------------|----------|---------|------------|---------|
+| true positive | 69 | 90.0 | 91.5 | 3.0 | 70.5 | 96.0 | 36.889 | 70.0 | 8.6 | 58.0 | 47.8 | 56.5 | 30.4 | 7.2 | xgboost_sao2 | False |
+| false negative | 9 | 98.0 | 95.0 | 5.0 | 74.0 | 89.0 | 37.05 | 65.0 | 9.2 | 63.0 | 55.6 | 66.7 | 55.6 | 0.0 | xgboost_sao2 | False |
+| false positive | 998 | 94.0 | 94.0 | 2.0 | 71.0 | 89.0 | 36.889 | 50.0 | 9.1 | 63.0 | 38.5 | 58.1 | 41.4 | 8.6 | xgboost_sao2 | False |
+| true negative | 2747 | 99.0 | 97.0 | 1.0 | 73.0 | 83.0 | 36.778 | 50.0 | 9.7 | 68.0 | 46.7 | 76.8 | 34.8 | 5.7 | xgboost_sao2 | False |
+
+: Output of `src/p09_hidden_hypoxemia_prediction.py`: `error_patterns.csv`.
+
+
+![ROC and precision-recall curves, test set. Output of `src/p09_hidden_hypoxemia_prediction.py`: `curves.png`.](figures/curves.png){width=95%}
+
+![Calibration, test set. Output of `src/p09_hidden_hypoxemia_prediction.py`: `calibration.png`.](figures/calibration.png){width=95%}

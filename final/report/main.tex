@@ -1,0 +1,396 @@
+\documentclass[11pt]{article}
+
+% ==== PACKAGES ====
+\usepackage[margin=0.75in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{xcolor}
+\usepackage{caption}
+\usepackage{tikz}
+\usetikzlibrary{positioning, arrows.meta}
+\usepackage[numbers,sort&compress]{natbib}
+\usepackage[hidelinks]{hyperref}
+
+\captionsetup{font=small, labelfont=bf}
+\setlength{\parskip}{0.35em}
+\setlength{\parindent}{0pt}
+
+% ==== MACROS ====
+\newcommand{\spo}{SpO\textsubscript{2}}
+\newcommand{\sao}{SaO\textsubscript{2}}
+\newcommand{\pao}{PaO\textsubscript{2}}
+\newcommand{\TBD}[1]{\textcolor{red}{\textbf{[#1]}}}  % placeholder
+% A figure that compiles before its PNG exists
+\newcommand{\figureor}[2]{\IfFileExists{#1}{\includegraphics[width=#2]{#1}}{\fbox{\parbox{0.6\linewidth}{\centering\TBD{#1}}}}}
+
+\input{results.tex}
+
+\title{\vspace{-1.5em}Pulse Oximeter Error and Hidden Hypoxemia in the ICU:\\
+       Associated Clinical Factors and Prediction From Bedside Data in MIMIC-IV}
+\author{Omer Kahveci \\ \small CAI 5720 Fundamentals of Artificial Intelligence in Medicine I, Final Project}
+\date{December 2026}
+
+\begin{document}
+\maketitle
+\vspace{-1.5em}
+
+% ======================================================================
+\section{Clinical question and significance}
+
+Pulse oximetry (\spo) estimates arterial oxygen saturation (\sao) non-invasively and guides
+oxygen therapy in every intensive care unit. Its error (\spo{}~$-$~\sao) is not constant: it has
+been linked to clinical factors such as body temperature, perfusion, anemia, hypercapnia and skin
+pigmentation \citep{Ebmeier2018,SepsisED,Mettler2024,Sjoding2020,Valbuena2022}. When the oximeter
+overestimates, a reassuring reading can hide true hypoxemia. This \emph{hidden hypoxemia} is
+common: a meta-analysis of 207,464 hospitalized patients found it in 6.4\% of White and 9.5\% of
+Black patients with paired readings \citep{Parr2024}. It is
+linked to organ dysfunction and in-hospital death \citep{Wong2021} and to delayed treatment
+\citep{Fawzy2022}, and has prompted new regulatory guidance \citep{FDA2025}.
+
+\textbf{Question.} Which clinical variables are associated with pulse oximeter error (Aim~1), and
+can a model using only bedside information flag reassuring \spo{} readings that hide hypoxemia,
+consistently across patient groups (Aim~2)?
+
+\begin{itemize}\setlength\itemsep{0.1em}
+  \item \textbf{Population and setting:} adults in the ICUs of Beth Israel Deaconess Medical
+        Center (MIMIC-IV) with an arterial blood gas (ABG) and a recent \spo{} reading.
+  \item \textbf{Unit of analysis:} one \spo--\sao{} pair: an arterial \sao{} and the closest
+        \spo{} at most 10 minutes before it.
+  \item \textbf{Outcome (positive class):} hidden hypoxemia, \spo{}~$\geq$~88\% with
+        \sao{}~$<$~88\% \citep{Wong2021}: detection of a current state, with no horizon.
+        Only readings of \spo{}~$\geq$~88\% can be positive, so prediction uses those.
+  \item \textbf{Index time:} the moment the ABG is drawn; every predictor is recorded before it.
+  \item \textbf{Intended user and decision:} the bedside clinician deciding whether a reassuring
+        \spo{} can be trusted or an ABG should be drawn to confirm oxygenation.
+\end{itemize}
+
+The bullets above describe Aim~2; Aim~1 uses the same pairs, and its findings explain the ceiling
+on prediction found in Aim~2.
+
+% ======================================================================
+\section{Data}
+
+\textbf{Source.} MIMIC-IV version 3.1 \citep{Johnson2023MIMICIV,MIMICIV31}, de-identified EHR
+data for ICU and hospital admissions (2008--2022), used under the PhysioNet credentialed data use
+agreement; downloaded November 7, 2026. Dates are shifted per patient; only the coarse
+\texttt{anchor\_year\_group} keeps real calendar time. The data are not redistributed.
+
+\textbf{Pairs and cleaning.} Each arterial \sao{} (blood-gas specimen labelled arterial) was
+paired with the closest \spo{} recorded at or before the draw \citep{Wong2021,Matos2024}.
+Saturations outside 70--100\% were removed as likely venous samples or entry errors
+\citep{Gottlieb2022,Valbuena2022}, the range over which oximeters are validated
+\citep{ISO80601}. Vital signs outside published ranges were removed (heart rate 30--140/min,
+respiratory rate 5--50/min, MAP 50--180~mmHg, temperature 32--42\,\textdegree C, BMI 15--50)
+\citep{Sato2025}. Exact duplicate measurements were dropped, units harmonized, and every change
+logged.
+
+\textbf{Cohort.} Figure~\ref{fig:flow} shows the exclusions. The primary cohort is every pair with
+the \spo{} at most 10 minutes before the ABG \citep{Sjoding2020,Valbuena2022,Fawzy2022,Sato2025},
+within the 5--30 minutes the proposal allowed; Wong et al.'s 5-minute first-pair cohort is a
+sensitivity analysis.
+Rebuilding the published MIMIC-IV cohorts for the years they covered (to 2019) gave 5,020
+encounters vs Wong et al.'s 4,353 and 6,174 pairs vs BOLD's 4,921 \citep{Wong2021,Matos2024}:
+15--25\% more, consistent with the newer release. Hidden hypoxemia affected 2.2\% of pairs with
+\spo{}~$\geq$~88\% and 3.9\% of patients (375 of 9,622 had at least one case), within the pooled
+range of a meta-analysis (patients: 6.4\% White, 95\% CI 3.3--11.8; pairs: 2.5\%) \citep{Parr2024};
+by Wong et al.'s first-pair definition it was 2.3\%, below their mostly non-MIMIC cohort (4.9--6.8\%).
+
+\begin{figure}[h]
+\centering
+\begin{tikzpicture}[
+    box/.style={draw, rounded corners=2pt, align=left, font=\footnotesize, text width=8.8cm, inner sep=4pt},
+    side/.style={draw, rounded corners=2pt, align=left, font=\footnotesize, text width=5.6cm, inner sep=4pt, fill=gray!8},
+    used/.style={side, dashed, fill=none},
+    arrow/.style={-{Stealth[length=2mm]}}, node distance=0.45cm]
+  \node[box] (all) {\textbf{65,314} \spo--\sao{} pairs, \spo{} $\leq$ 30 min before the ABG\\
+                    14,965 patients};
+  \node[box, below=of all] (primary) {\textbf{26,009} pairs, \spo{} $\leq$ 10 min before (primary cohort)\\
+                    9,771 patients; 570 with hidden hypoxemia};
+  \node[box, below=of primary] (pred) {\textbf{25,332} pairs with \spo{} $\geq$ 88\% (prediction, Aim 2)\\
+                    9,622 patients; 570 cases (2.2\%)\\
+                    Development \DevPairs{} pairs (\DevCases{} cases); test \TestPairs{} (\TestCases{} cases)};
+  \node[side, right=0.4cm of all] (x1) {Excluded: 39,305 pairs with \spo{}\\10--30 min before the ABG};
+  \node[used, right=0.4cm of primary] (aim1) {Used for Aim 1 (race recorded):\\21,279 pairs, 8,218 patients};
+  \node[side, right=0.4cm of pred] (x2) {Excluded: 677 pairs with \spo{} $<$ 88\%\\(hidden hypoxemia impossible)};
+  \draw[arrow] (all) -- (primary);
+  \draw[arrow] (primary) -- (pred);
+  \draw[arrow] (all.east) -- (x1.west);
+  \draw[arrow] (primary.east) -- (aim1.west);
+  \draw[arrow] (pred.east) -- (x2.west);
+\end{tikzpicture}
+\caption{Cohort flow. Grey boxes: exclusions; dashed box: the subset used for Aim 1, where race is a covariate.
+Every pair from one patient stays in the same partition.}
+\label{fig:flow}
+\end{figure}
+
+\textbf{Predictors and leakage checks.} The 33 candidate predictors are \spo{}; age and sex; vital
+signs (heart rate, respiratory rate, MAP, temperature, FiO\textsubscript{2}); weight, height and BMI;
+laboratory values (hemoglobin, creatinine, albumin, bilirubin); the previous ABG's results (\sao,
+\pao, pCO\textsubscript{2}, pH, lactate, co-oximetry); the previous pair's error and outcome; and
+whether each vasopressor or ventilation was running at the draw. Each is the latest value
+\emph{strictly before} the ABG in the same admission and within a published window (vital signs
+$\leq$ 10~min \citep{Sato2025}; daily labs $\leq$ 24~h \citep{Matos2024}). A role recorded for
+every column keeps three groups out of the models: values measured on the ABG's own specimen (its
+\pao{} nearly determines \sao), anything recorded at or after the draw, and discharge diagnosis codes
+such as COVID-19. Missingness was 15--20\% for vital signs and up to 78\% for albumin.
+
+% ======================================================================
+\section{Methods}
+
+\textbf{Splits.} Patients were split 70/15/15 at random, stratified by ever having hidden hypoxemia
+and ever having a COVID-19 admission, so no patient appears in two partitions. The first 85\% is
+development data; the test set (\TestPairs{} pairs, \TestPatients{} patients, \TestCases{} cases)
+was used once. A temporal split (tested on 2020--2022) is a secondary robustness check.
+
+\textbf{Models.} A training-prevalence reference; logistic regression on \spo{} alone (the clinical
+baseline); logistic regression on all predictors (the interpretable model); elastic net; random
+forest \citep{Woo2025}; XGBoost \citep{Sato2025}; and XGBoost predicting \sao{} itself, converted to
+the probability that \sao{}~$<$~88\% \citep{Woo2025}. The proposal's SVM was not fitted: it gives
+no calibrated probabilities without an extra fitting step and scales poorly to 21,509 pairs. Linear models imputed the development median
+plus a missing-value indicator and standardized; tree models used missing values directly. All
+preprocessing was fit within training folds; no resampling or class weights. Feature selection
+was knowledge-based: every candidate predictor was chosen in advance from published studies rather
+than by a data-driven search, which avoids selecting on noise; the elastic net adds embedded
+(L1) selection inside cross-validation, and the with/without-race comparison tests the predictor set.
+
+\textbf{Selection.} Each model's settings (1--6 per model) were scored by 5-fold cross-validation
+within development data, folds split by patient; the best mean fold average precision was kept. The
+threshold flags 80\% of development cases (from out-of-fold predictions), a screening choice
+(Section~\ref{sec:interpretation}). Models were then refit on all development data. The selected
+model has the best development average precision, excluding the two references.
+
+\textbf{Evaluation.} On test: AUROC; AUPRC computed as average precision; ROC, precision--recall and
+calibration curves; Brier score and calibration slope; the confusion matrix, sensitivity,
+specificity and PPV at the development threshold. 95\% CIs from 1,000 bootstrap resamples of test
+\emph{patients}; they describe sampling variability of this test set only.
+
+\textbf{Interpretation and robustness.} Logistic coefficients (per 1~SD); permutation importance
+(drop in test AUPRC when one predictor is shuffled); two test examples explained by the logistic
+model's per-predictor contributions; error patterns; race groups within development, out-of-fold,
+where cases are more numerous \citep{Martins2024}; and a planned sensitivity analysis with and without race.
+
+\textbf{Aim~1.} Bias and 95\% limits of agreement by the repeated-measures Bland--Altman method
+\citep{BlandAltman2007}; a linear mixed model of the error with a random intercept per patient,
+adjusted for published covariates missing in $\leq$30\% of pairs \citep{Mettler2024} and COVID-19.
+
+% ======================================================================
+\section{Results}
+
+\textbf{Cohort.} Table~\ref{tab:one} describes the patients. Black patients were younger, more
+often female, and had higher creatinine, lower hemoglobin and higher in-hospital mortality than
+White patients. COVID-19 admissions were 6.8\% of Black and 1.3\% of White patients; they held 28\%
+of all hidden hypoxemia cases (rate 10.3\% vs 1.7\%) and explain its threefold rise in 2020--2022.
+
+\begin{table}[h]
+\centering\small
+\caption{Patient characteristics at each patient's first primary pair, race known ($n$ = 8,218).
+Median [IQR] or $n$ (\%). ``Other'' race (389 patients) not shown.}
+\label{tab:one}
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lccccc}
+\toprule
+& Overall & White & Black & Hispanic & Asian \\
+\midrule
+Patients & 8,218 & 6,528 & 739 & 331 & 231 \\
+Age, years & 68 [59, 77] & 69 [60, 77] & 65 [55, 74] & 62 [51, 71] & 65 [57, 74] \\
+Female & 2,950 (35.9) & 2,274 (34.8) & 340 (46.0) & 124 (37.5) & 74 (32.0) \\
+Hemoglobin, g/dL & 10.2 [9.0, 11.5] & 10.2 [9.0, 11.5] & 9.7 [8.4, 11.1] & 10.0 [8.8, 11.2] & 10.1 [8.9, 11.4] \\
+Creatinine, mg/dL & 1.0 [0.8, 1.6] & 1.0 [0.8, 1.5] & 1.3 [0.9, 2.6] & 1.0 [0.8, 1.7] & 1.0 [0.8, 1.6] \\
+MAP, mmHg & 74 [67, 83] & 74 [67, 82] & 77 [69, 86] & 75 [69, 84] & 75 [66, 83] \\
+Invasive ventilation & 5,767 (70.2) & 4,605 (70.5) & 479 (64.8) & 235 (71.0) & 166 (71.9) \\
+Any vasopressor & 3,425 (41.7) & 2,766 (42.4) & 267 (36.1) & 122 (36.9) & 102 (44.2) \\
+COVID-19 admission & 170 (2.1) & 84 (1.3) & 50 (6.8) & 17 (5.1) & 7 (3.0) \\
+In-hospital death & 1,449 (17.6) & 1,110 (17.0) & 175 (23.7) & 56 (16.9) & 46 (19.9) \\
+Hidden hypoxemia & 173 (2.1) & 129 (2.0) & 20 (2.7) & 9 (2.7) & 10 (4.3) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Aim~1: the error is modest on average, mostly noise, and varies with clinical factors.}
+The oximeter read on average 1.36 points above \sao{} (limits of agreement $-$4.9 to 7.6). Within a
+patient the error varied more from reading to reading (SD 2.80) than between patients (SD 1.52).
+\textbf{Clinical variables} (Table~\ref{tab:assoc}). Adjusted for each other, the oximeter
+overestimated more at lower body temperature (+0.31 points per 1\,\textdegree C lower), higher
+pCO\textsubscript{2} (+0.19 per 10~mmHg), lower hemoglobin and in admissions with a COVID-19
+diagnosis (+0.85, possibly because those patients spend more time at low saturations, where
+overestimation grows \citep{SepsisED}), and less at higher FiO\textsubscript{2}, higher heart rate
+and during invasive ventilation, robustly to missing data. Temperature agrees with a two-centre ICU
+study \citep{Ebmeier2018}, pCO\textsubscript{2} and hemoglobin with \citet{Mettler2024}; creatinine
+did not. Vasopressors were not robustly associated \citep{SepsisED}. Lactate, proposed as a factor,
+was measured too rarely before the ABG to model (46\% missing). Every effect was small against the
+reading-to-reading noise (residual SD 2.4): a 2\,\textdegree C colder patient or a
+pCO\textsubscript{2} of 60 instead of 40 shifts the error by about 0.4--0.6 points. These are
+associations, not causes. \textbf{Race}, the most studied factor, was associated with a 0.85-point
+higher error in Black than White patients (95\% CI 0.60--1.10; unadjusted bias 2.04 vs 1.22),
+consistent without COVID-19 admissions (0.89), in Wong's first-pair cohort (0.78) and with
+missing-value indicators (0.66); at every displayed \spo{} from 88 to 100\%, Black patients' mean
+true \sao{} was lower (Figure~\ref{fig:spo2}), and the residual spread was larger in every
+non-White group (SD 2.44--2.72 vs 2.17; $p$~=~0.008).
+
+\begin{table}[h]
+\centering\small
+\caption{Associations with oximeter error (\spo{}~$-$~\sao, percentage points; positive = more
+overestimation), linear mixed model with a random intercept per patient, all variables adjusted
+for each other; complete cases (9,075 pairs). In brackets: the same effect estimated on all 21,279
+pairs, keeping incomplete ones (missing values set to the median and flagged by a separate 0/1 term,
+not shown). No clear association: age, BMI, MAP, respiratory rate, pH.}
+\label{tab:assoc}
+\setlength{\tabcolsep}{5pt}
+\begin{tabular}{lll}
+\toprule
+Variable & Per & Estimate (95\% CI) [missing indicators] \\
+\midrule
+COVID-19 admission & -- & +0.85 (0.39 to 1.30) [+0.79] \\
+Temperature & 1\,\textdegree C lower & +0.31 (0.22 to 0.39) [+0.26] \\
+pCO\textsubscript{2} & 10 mmHg higher & +0.19 (0.11 to 0.27) [+0.20] \\
+Any vasopressor & -- & +0.15 (0.01 to 0.28) [+0.08] \\
+Hemoglobin & 1 g/dL higher & $-$0.05 ($-$0.08 to $-$0.01) [$-$0.04] \\
+Creatinine & 1 mg/dL higher & $-$0.07 ($-$0.12 to $-$0.02) [$-$0.06] \\
+Heart rate & 10 /min higher & $-$0.08 ($-$0.12 to $-$0.04) [$-$0.07] \\
+FiO\textsubscript{2} & 10\% higher & $-$0.14 ($-$0.17 to $-$0.11) [$-$0.10] \\
+Invasive ventilation & -- & $-$0.28 ($-$0.45 to $-$0.12) [$-$0.16] \\
+\midrule
+Black race (vs White) & -- & +0.85 (0.60 to 1.10) [+0.66] \\
+Female sex & -- & $-$0.15 ($-$0.29 to $-$0.00) [$-$0.12] \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Hidden hypoxemia itself was more common in Black than White patients (2.6\% vs 1.8\%, as in
+Wong et al.: 6.8\% vs 4.9\% \citep{Wong2021}), but with 48 cases in Black patients the adjusted odds
+ratio was imprecise (1.60, 0.85--3.03); the continuous error is the better-powered test.
+
+\begin{figure}[h]
+\centering
+\figureor{figures/saturation_by_spo2.png}{0.84\linewidth}
+\caption{True saturation by the \spo{} the monitor displayed, White and Black patients, primary
+cohort. A: mean \sao{} at each displayed \spo{}; below the dashed line the oximeter reads high.
+B: share of pairs with \sao{}~$<$~88\%. Shaded: 95\% CIs from 1,000 bootstrap resamples of
+patients. Unadjusted; conditioning on the displayed value is the clinician's view but also selects
+readings by their error. Other groups had too few pairs per level to plot.}
+\label{fig:spo2}
+\end{figure}
+
+\textbf{Aim~2: prediction.} Table~\ref{tab:metrics} and Figure~\ref{fig:curves} give test
+performance. \spo{} alone ranked readings well (AUROC \SpOAUROC), because the outcome hinges on
+readings just above 88\%; the other predictors mainly raised AUPRC, from \SpOAUPRC{} to about 0.30.
+All learned models performed alike: the simple logistic regression matched the tree models.
+
+\begin{table}[h]
+\centering\small
+\caption{Test performance, random split (\TestPairs{} pairs, \TestPatients{} patients, \TestCases{}
+cases; prevalence \TestPrevalence), models without race. 95\% CIs from 1,000 patient-level bootstrap
+resamples. AUPRC is average precision; random guessing scores the prevalence.}
+\label{tab:metrics}
+\begin{tabular}{lcccc}
+\toprule
+Model & AUROC & AUPRC & Brier & Calibration slope \\
+\midrule
+Prevalence reference & \PrevAUROC & \PrevAUPRC & \PrevBrier & -- \\
+\spo{} only & \SpOAUROC & \SpOAUPRC & \SpOBrier & \SpOSlope \\
+Logistic regression & \LogAUROC & \LogAUPRC & \LogBrier & \LogSlope \\
+Elastic net & \EnAUROC & \EnAUPRC & \EnBrier & \EnSlope \\
+Random forest & \RfAUROC & \RfAUPRC & \RfBrier & \RfSlope \\
+XGBoost & \XgbAUROC & \XgbAUPRC & \XgbBrier & \XgbSlope \\
+XGBoost predicting \sao{} (selected) & \XsaoAUROC & \XsaoAUPRC & \XsaoBrier & \XsaoSlope \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[h]
+\centering
+\figureor{figures/curves.png}{0.84\linewidth}\\[0.2em]
+\figureor{figures/calibration.png}{0.36\linewidth}
+\caption{Test set, random split. Top: ROC and precision--recall curves (average precision in the
+legend; dashed: the prevalence reference). Bottom: calibration in 10 equal-size bins of predicted
+risk; the dashed diagonal is perfect calibration.}
+\label{fig:curves}
+\end{figure}
+
+\textbf{Selected model.} The selected model was \SelectedModel{} (threshold \SelectedThreshold{},
+set in development). Its confusion matrix on test: \TP{} true positives, \FP{} false positives,
+\FN{} false negatives and \TN{} true negatives; that is, sensitivity \Sens, specificity \Spec{} and
+PPV \PPV: about \AlarmsPerCase{} flagged readings per true case. Its probabilities were poorly
+calibrated (slope \XsaoSlope; mean predicted \XsaoMeanPredicted{} vs \TestPrevalence{} observed),
+whereas the logistic regression's were close (slope \LogSlope).
+
+\textbf{Race groups and robustness.} Within development (out-of-fold), AUROC was \DevWhiteAUROC{} in
+White (\DevWhiteCases{} cases), \DevBlackAUROC{} in Black (\DevBlackCases), \DevHispAUROC{} in
+Hispanic (\DevHispCases) and \DevAsianAUROC{} in Asian patients (\DevAsianCases); sensitivity at the
+common threshold was \DevWhiteSens, \DevBlackSens, \DevHispSens{} and \DevAsianSens. The test set
+held only 5 Black and 2 Asian cases, too few to compare. Adding race as a predictor did not help
+(development AUPRC \RaceOffAUPRC{} without vs \RaceOnAUPRC{} with race). On the temporal split
+(2020--2022, prevalence \TempObserved), AUROC was \TempAUROC{} and the mean predicted risk only
+\TempPredicted: the model underestimated risk in the COVID-19 era.
+
+% ======================================================================
+\section{Interpretation}
+\label{sec:interpretation}
+
+\textbf{What the models learned.} Shuffling \spo{} cut the selected model's test AUPRC by 0.26;
+the next most important predictors, the previous pair's error, the previous \sao{} and the previous
+\pao, each cut it by about 0.02. The logistic model agrees: per 1~SD, a higher \spo{} lowered the
+odds (odds ratio 0.40), as did a higher previous \sao{} (0.74), while a larger previous error
+(1.27), any vasopressor (1.36) and higher FiO\textsubscript{2} (1.26) raised them; lower hemoglobin
+also raised them, as reported by \citet{Mettler2024}. The picture is coherent: the closer a reading
+is to 88\%, and the more this patient's oximeter has misread before, the higher the risk.
+Importance gives size, not direction or cause; correlated predictors share credit, which is why
+individual vasopressor flags carry negative coefficients next to a positive ``any vasopressor''.
+
+\textbf{Two test examples} (logistic contributions, log-odds). \emph{Correctly flagged:} \spo{} 89\%
+with true \sao{} 85\%, predicted risk 0.97, driven by the low \spo{} (+2.7), a previous \sao{} of 72\%
+(+2.5) and a previous error of 25 points (+2.1). \emph{Missed:} \spo{} 100\% with true \sao{} 71\%, a
+29-point error, predicted risk 0.004: the maximal \spo{} lowered the risk ($-$0.9) and there was no
+previous ABG to signal a misreading oximeter. The explanations show how the model reached each
+prediction; they cannot show that changing a predictor would change the patient's saturation.
+
+\textbf{Errors.} The selected model's 9 missed cases had a median \spo{} of 98\% (vs 90\% for the 69
+caught): large errors at high readings, which no bedside variable anticipated. Its 998 false alarms
+had a median \spo{} of 94\%: readings near the threshold that were accurate.
+
+\textbf{Clinical meaning of the threshold.} A false negative leaves hypoxemia unrecognized and oxygen
+under-titrated, the harm the question is about; a false positive costs an ABG (arterial puncture,
+blood loss, time). The threshold therefore favors sensitivity, but at PPV 6.5\% the model is not
+usable as a stand-alone alarm; it can only rank readings by risk to prompt confirmation. Since all
+learned models performed alike, the well-calibrated logistic regression without race would be
+preferred: simpler, interpretable, with trustworthy probabilities. The selected model's poor
+calibration shows that a high AUROC does not guarantee reliable risks.
+
+\textbf{Why prediction is limited.} Most of \spo{}~$-$~\sao{} varies from one reading to the next
+within a patient (Aim~1), which bedside variables cannot anticipate; Sato et al.'s model likewise fell
+to AUROC 0.56 on MIMIC-IV \citep{Sato2025}, and \sao{} regression reduces error only modestly
+\citep{Woo2025}. Readings of 88--92\% warrant an ABG, especially in patients who are cold, hypercapnic or Black,
+in whom the oximeter overestimated most.
+
+% ======================================================================
+\section{Limitations and ethical considerations}
+
+\begin{itemize}\setlength\itemsep{0.1em}
+  \item \textbf{Race is a proxy for skin pigmentation}, which MIMIC does not record \citep{FDA2025};
+        18\% of pairs had unknown race, and the Asian and Hispanic groups are small, supporting
+        cautious observations only (Asian development AUROC 0.57 rests on 11 cases).
+  \item \textbf{Selection:} only patients with ABGs are included, a sicker group than all monitored
+        patients; results do not transfer to wards or outpatients.
+  \item \textbf{Label quality:} every \sao{} may not be co-oximeter measured (co-oximetry values on
+        $<$1\% of specimens), and saturation can change within the 10-minute pairing window.
+  \item \textbf{Missingness and power:} Aim~1's complete-case models kept 43\% of pairs. The race bias
+        held with missing-value indicators; the hidden hypoxemia odds ratio did not (1.60 vs 0.95), and
+        with few cases in each group it cannot confirm or exclude the difference others reported.
+  \item \textbf{Single center and time:} one hospital and a COVID-19 shift; external and prospective
+        validation would be needed. Associations are not causes: no predictor is a treatment target.
+  \item \textbf{Equity:} a model missing more cases in one group would deepen the harm it aims to
+        reduce; use would need monitoring by group and ABG confirmation. This analysis does not
+        establish readiness for patient care.
+\end{itemize}
+
+\small
+\textbf{Code:} one command reproduces every step (README: run order, versions, seed 5720).
+\textbf{Contributions:} Omer Kahveci (sole member), all work.
+
+\bibliographystyle{unsrtnat}
+\bibliography{refs}
+
+\end{document}

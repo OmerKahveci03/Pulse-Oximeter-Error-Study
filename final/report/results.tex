@@ -1,0 +1,74 @@
+% Numbers from p09 (prediction) and p08 (association), HiPerGator run of 2026-11-27.
+% Sources: ignore/results/prediction/*.csv, ignore/results/association/*.csv.
+
+% --- Prediction cohort (SpO2 >= 88%) and splits ---
+\newcommand{\PredPairs}{25,332}
+\newcommand{\PredPatients}{9,622}
+\newcommand{\PredCases}{570}
+\newcommand{\DevPairs}{21,509}
+\newcommand{\DevPatients}{8,157}
+\newcommand{\DevCases}{492}
+\newcommand{\TestPairs}{3,823}
+\newcommand{\TestPatients}{1,465}
+\newcommand{\TestCases}{78}
+\newcommand{\TestPrevalence}{2.0\%}
+
+% --- Selected model and threshold ---
+\newcommand{\SelectedModel}{XGBoost predicting \sao{}, without race}
+\newcommand{\SelectedThreshold}{0.0012}
+
+% --- Test set (random split): AUROC / AUPRC with 95% CIs ---
+\newcommand{\PrevAUROC}{0.50}
+\newcommand{\PrevAUPRC}{0.020}
+\newcommand{\SpOAUROC}{0.87 (0.83--0.91)}
+\newcommand{\SpOAUPRC}{0.22 (0.14--0.32)}
+\newcommand{\LogAUROC}{0.91 (0.88--0.94)}
+\newcommand{\LogAUPRC}{0.30 (0.20--0.42)}
+\newcommand{\EnAUROC}{0.91 (0.88--0.94)}
+\newcommand{\EnAUPRC}{0.30 (0.20--0.42)}
+\newcommand{\RfAUROC}{0.91 (0.88--0.94)}
+\newcommand{\RfAUPRC}{0.31 (0.21--0.43)}
+\newcommand{\XgbAUROC}{0.91 (0.88--0.94)}
+\newcommand{\XgbAUPRC}{0.30 (0.18--0.43)}
+\newcommand{\XsaoAUROC}{0.90 (0.85--0.93)}
+\newcommand{\XsaoAUPRC}{0.31 (0.19--0.45)}
+
+% --- Brier score and calibration slope (test, random split) ---
+\newcommand{\PrevBrier}{0.0200}
+\newcommand{\SpOBrier}{0.0174}     \newcommand{\SpOSlope}{1.28}
+\newcommand{\LogBrier}{0.0170}     \newcommand{\LogSlope}{1.02}
+\newcommand{\EnBrier}{0.0168}      \newcommand{\EnSlope}{1.22}
+\newcommand{\RfBrier}{0.0171}      \newcommand{\RfSlope}{1.40}
+\newcommand{\XgbBrier}{0.0167}     \newcommand{\XgbSlope}{1.10}
+\newcommand{\XsaoBrier}{0.0167}    \newcommand{\XsaoSlope}{0.60}
+\newcommand{\XsaoMeanPredicted}{1.4\%}
+\newcommand{\LogMeanPredicted}{2.4\%}
+
+% --- Selected model at the development threshold (test, random split) ---
+\newcommand{\TP}{69}  \newcommand{\FP}{998}
+\newcommand{\FN}{9}   \newcommand{\TN}{2,747}
+\newcommand{\Sens}{0.88 (0.80--0.95)}
+\newcommand{\Spec}{0.73}
+\newcommand{\PPV}{0.065 (0.048--0.081)}
+\newcommand{\Flagged}{1,067}
+\newcommand{\AlarmsPerCase}{15}
+
+% --- Race as a predictor (sensitivity analysis): development AUPRC without vs with race ---
+\newcommand{\RaceOffAUPRC}{0.287}
+\newcommand{\RaceOnAUPRC}{0.280}
+\newcommand{\LogRaceOffAUPRC}{0.257}
+\newcommand{\LogRaceOnAUPRC}{0.244}
+
+% --- Temporal split (2020--2022 test), selected model ---
+\newcommand{\TempPairs}{3,939}
+\newcommand{\TempCases}{196}
+\newcommand{\TempAUROC}{0.87 (0.82--0.89)}
+\newcommand{\TempAUPRC}{0.39}
+\newcommand{\TempObserved}{5.0\%}
+\newcommand{\TempPredicted}{2.6\%}
+
+% --- Development out-of-fold results by race (selected model) ---
+\newcommand{\DevWhiteCases}{238}  \newcommand{\DevWhiteAUROC}{0.83}  \newcommand{\DevWhiteSens}{0.74}  \newcommand{\DevWhitePrev}{1.7\%}
+\newcommand{\DevBlackCases}{43}   \newcommand{\DevBlackAUROC}{0.87}  \newcommand{\DevBlackSens}{0.84}  \newcommand{\DevBlackPrev}{2.7\%}
+\newcommand{\DevHispCases}{27}    \newcommand{\DevHispAUROC}{0.85}   \newcommand{\DevHispSens}{0.82}   \newcommand{\DevHispPrev}{3.3\%}
+\newcommand{\DevAsianCases}{11}   \newcommand{\DevAsianAUROC}{0.57}  \newcommand{\DevAsianSens}{0.46}  \newcommand{\DevAsianPrev}{2.0\%}
