@@ -31,7 +31,14 @@ Batch MIMIC-IV hospital and ICU tables by subject_id into Parquet files.
 
 ## Run log
 
-*No log for this step in the bundle.*
+```
+[SLURM] Account: cai5720; started at: Sat Nov  7 08:51:43 PM EST 2026
+p02 completed successfully. Output directory: /blue/cai5720/omerkahveci/MIMIC/curated_dataset
+[SLURM] Finished at: Sat Nov  7 09:16:15 PM EST 2026
+p02 completed successfully (/blue/cai5720/omerkahveci/MIMIC/project_status/p02_success.txt).
+```
+
+*Log file: `logs/p02_curate_50186441.out`.*
 
 # p03: `src/p03_analyze_data.py`
 
@@ -45,7 +52,45 @@ Audit every curated MIMIC column and make bounded distribution visuals.
 
 ## Run log
 
-*No log for this step in the bundle.*
+```
+[SLURM] Account: cai5720; started at: Sun Nov  8 10:02:15 AM EST 2026
+Auditing admissions: 73 Parquet files
+Auditing caregiver: 1 Parquet files
+Auditing chartevents: 73 Parquet files
+Auditing d_hcpcs: 1 Parquet files
+Auditing d_icd_diagnoses: 1 Parquet files
+Auditing d_icd_procedures: 1 Parquet files
+Auditing d_items: 1 Parquet files
+Auditing d_labitems: 1 Parquet files
+Auditing datetimeevents: 73 Parquet files
+Auditing diagnoses_icd: 73 Parquet files
+Auditing drgcodes: 73 Parquet files
+Auditing emar: 73 Parquet files
+Auditing emar_detail: 73 Parquet files
+Auditing hcpcsevents: 73 Parquet files
+Auditing icustays: 73 Parquet files
+Auditing ingredientevents: 73 Parquet files
+Auditing inputevents: 73 Parquet files
+Auditing labevents: 73 Parquet files
+Auditing microbiologyevents: 73 Parquet files
+Auditing omr: 73 Parquet files
+Auditing outputevents: 73 Parquet files
+Auditing patients: 73 Parquet files
+Auditing pharmacy: 73 Parquet files
+Auditing poe: 73 Parquet files
+Auditing poe_detail: 73 Parquet files
+Auditing prescriptions: 73 Parquet files
+Auditing procedureevents: 73 Parquet files
+Auditing procedures_icd: 73 Parquet files
+Auditing provider: 1 Parquet files
+Auditing services: 73 Parquet files
+Auditing transfers: 73 Parquet files
+p03 completed successfully. Output directory: /blue/cai5720/omerkahveci/MIMIC/curated_dataset/summaries
+[SLURM] Finished at: Sun Nov  8 10:45:52 AM EST 2026
+p03 completed successfully (/blue/cai5720/omerkahveci/MIMIC/project_status/p03_success.txt).
+```
+
+*Log file: `logs/p03_analyze_50265399.out`.*
 
 # p04: `src/p04_extract_study_cohort.py`
 
@@ -77,14 +122,172 @@ All directories (blood_gas_dir, blood_gas_metrics_dir, ...) are defined in confi
 
 ## Run log
 
-*No log for this step in the bundle.*
+```
+[SLURM] Account: cai5720; started at: Sat Nov 21 01:38:48 PM EST 2026
+Deleting /blue/cai5720/omerkahveci/MIMIC/curated_dataset/lookup_tables/blood_gas_cohort.parquet
+Deleting /blue/cai5720/omerkahveci/MIMIC/curated_dataset/lookup_tables/_cache/blood_gas_cohort
+Resolved item IDs: SpO2=['220277'], SO2=['50817'], specimen=['52033']
+Resolved study variables:
+       table                variable itemid                            label
+      vitals              heart_rate 220045                       Heart Rate
+      vitals        respiratory_rate 220210                 Respiratory Rate
+      vitals  mean_arterial_pressure 220052     Arterial Blood Pressure mean
+      vitals  mean_arterial_pressure 220181 Non Invasive Blood Pressure mean
+      vitals             temperature 223761           Temperature Fahrenheit
+      vitals             temperature 223762              Temperature Celsius
+      vitals                    fio2 223835             Inspired O2 Fraction
+      vitals                  weight 226512            Admission Weight (Kg)
+      vitals                  height 226730                      Height (cm)
+        labs                    pco2  50818                             pCO2
+        labs                     po2  50821                              pO2
+        labs                      ph  50820                               pH
+        labs                 lactate  50813                          Lactate
+        labs                 lactate  52442                          Lactate
+        labs                 lactate  53154                          Lactate
+        labs    hemoglobin_blood_gas  50811                       Hemoglobin
+        labs              hemoglobin  51222                       Hemoglobin
+        labs       carboxyhemoglobin  50805                Carboxyhemoglobin
+        labs           methemoglobin  50814                    Methemoglobin
+        labs           methemoglobin  52144                    Methemoglobin
+        labs              creatinine  50912                       Creatinine
+        labs              creatinine  52546                       Creatinine
+        labs                 albumin  50862                          Albumin
+        labs                 albumin  53085                          Albumin
+        labs         bilirubin_total  50885                 Bilirubin, Total
+        labs         bilirubin_total  53089                 Bilirubin, Total
+vasopressors          norepinephrine 221906                   Norepinephrine
+vasopressors             epinephrine 221289                      Epinephrine
+vasopressors           phenylephrine 221749                    Phenylephrine
+vasopressors             vasopressin 222315                      Vasopressin
+vasopressors                dopamine 221662                         Dopamine
+ ventilation    invasive_ventilation 225792             Invasive Ventilation
+ ventilation noninvasive_ventilation 225794         Non-invasive Ventilation
+Study data totals:
+num_patients                15061
+patients_patients           15061
+num_encounters              55275
+encounters_patients         15061
+num_icustays                26756
+icustays_patients           15061
+num_diagnoses              935466
+diagnoses_patients          15060
+num_spo2                  3732358
+spo2_patients               15061
+num_sao2                   114764
+sao2_patients               15061
+num_vitals               13163915
+vitals_patients             15061
+num_labs                  3228297
+labs_patients               15061
+num_vasopressors           478237
+vasopressors_patients       10784
+num_ventilation             19202
+ventilation_patients        12506
+Variable coverage:
+       table                variable    rows  patients  pct_of_cohort
+      vitals              heart_rate 3806817     15061          100.0
+      vitals        respiratory_rate 3773284     15057          100.0
+      vitals  mean_arterial_pressure 3770171     15049           99.9
+      vitals             temperature 1123446     14943           99.2
+      vitals                    fio2  648865     14609           97.0
+      vitals                  weight   23794     15061          100.0
+      vitals                  height   17538     13688           90.9
+        labs                    pco2  375647     15058          100.0
+        labs                     po2  375842     15058          100.0
+        labs                      ph  403050     15060          100.0
+        labs                 lactate  247666     15001           99.6
+        labs    hemoglobin_blood_gas   70221     12621           83.8
+        labs              hemoglobin  659384     15061          100.0
+        labs       carboxyhemoglobin    1380      1131            7.5
+        labs           methemoglobin    1303       994            6.6
+        labs              creatinine  724114     15060          100.0
+        labs                 albumin  137675     14195           94.3
+        labs         bilirubin_total  232015     14640           97.2
+vasopressors          norepinephrine  284095      5940           39.4
+vasopressors             epinephrine   25255      2695           17.9
+vasopressors           phenylephrine  131279      7348           48.8
+vasopressors             vasopressin   26536      3048           20.2
+vasopressors                dopamine   11072       998            6.6
+ ventilation    invasive_ventilation   17393     12328           81.9
+ ventilation noninvasive_ventilation    1809      1248            8.3
+Summarizing patients
+Summarizing encounters
+Summarizing icustays
+Summarizing diagnoses
+Summarizing spo2
+Summarizing sao2
+Summarizing vitals
+Summarizing labs
+Summarizing vasopressors
+Summarizing ventilation
+p04 completed successfully.
+[SLURM] Finished at: Sat Nov 21 01:47:43 PM EST 2026
+p04 completed successfully (/blue/cai5720/omerkahveci/MIMIC/project_status/p04_success.txt).
+```
+
+*Log file: `logs/p04_cohort_52237520.out`.*
 
 ## Outputs
 
-**Study cohort metrics** (`study_metrics.csv`): *not found in the bundle.*
+**Study cohort metrics**
+
+| metric | value |
+|---------------------|--------|
+| num_​patients | 15061 |
+| patients_​patients | 15061 |
+| num_​encounters | 55275 |
+| encounters_​patients | 15061 |
+| num_​icustays | 26756 |
+| icustays_​patients | 15061 |
+| num_​diagnoses | 935466 |
+| diagnoses_​patients | 15060 |
+| num_​spo2 | 3732358 |
+| spo2_​patients | 15061 |
+| num_​sao2 | 114764 |
+| sao2_​patients | 15061 |
+| num_​vitals | 13163915 |
+| vitals_​patients | 15061 |
+| num_​labs | 3228297 |
+| labs_​patients | 15061 |
+| num_​vasopressors | 478237 |
+| vasopressors_​patients | 10784 |
+| num_​ventilation | 19202 |
+| ventilation_​patients | 12506 |
+
+: Output of `src/p04_extract_study_cohort.py`: `study_metrics.csv`.
 
 
-**Coverage of each study variable** (`variable_coverage.csv`): *not found in the bundle.*
+**Coverage of each study variable**
+
+| table | variable | rows | patients | pct_​of_​cohort |
+|------------|-----------------------|-------|--------|------|
+| vitals | heart_​rate | 3806817 | 15061 | 100.0 |
+| vitals | respiratory_​rate | 3773284 | 15057 | 100.0 |
+| vitals | mean_​arterial_​pressure | 3770171 | 15049 | 99.9 |
+| vitals | temperature | 1123446 | 14943 | 99.2 |
+| vitals | fio2 | 648865 | 14609 | 97.0 |
+| vitals | weight | 23794 | 15061 | 100.0 |
+| vitals | height | 17538 | 13688 | 90.9 |
+| labs | pco2 | 375647 | 15058 | 100.0 |
+| labs | po2 | 375842 | 15058 | 100.0 |
+| labs | ph | 403050 | 15060 | 100.0 |
+| labs | lactate | 247666 | 15001 | 99.6 |
+| labs | hemoglobin_​blood_​gas | 70221 | 12621 | 83.8 |
+| labs | hemoglobin | 659384 | 15061 | 100.0 |
+| labs | carboxyhemoglobin | 1380 | 1131 | 7.5 |
+| labs | methemoglobin | 1303 | 994 | 6.6 |
+| labs | creatinine | 724114 | 15060 | 100.0 |
+| labs | albumin | 137675 | 14195 | 94.3 |
+| labs | bilirubin_​total | 232015 | 14640 | 97.2 |
+| vasopressors | norepinephrine | 284095 | 5940 | 39.4 |
+| vasopressors | epinephrine | 25255 | 2695 | 17.9 |
+| vasopressors | phenylephrine | 131279 | 7348 | 48.8 |
+| vasopressors | vasopressin | 26536 | 3048 | 20.2 |
+| vasopressors | dopamine | 11072 | 998 | 6.6 |
+| ventilation | invasive_​ventilation | 17393 | 12328 | 81.9 |
+| ventilation | noninvasive_​ventilation | 1809 | 1248 | 8.3 |
+
+: Output of `src/p04_extract_study_cohort.py`: `variable_coverage.csv`.
 
 
 # p05: `src/p05_clean_data.py`
@@ -125,11 +328,460 @@ cleaned_summary_dir/cleaning_changes.csv       copy of the changes file
 
 ## Run log
 
-*No log for this step in the bundle.*
+```
+[SLURM] Account: cai5720; started at: Mon Nov 23 07:55:28 PM EST 2026
+Deleting /blue/cai5720/omerkahveci/MIMIC/curated_dataset/blood_gas_study/cleaned/patients.parquet
+Deleting /blue/cai5720/omerkahveci/MIMIC/curated_dataset/blood_gas_study/cleaned/encounters.parquet
+Deleting /blue/cai5720/omerkahveci/MIMIC/curated_dataset/blood_gas_study/cleaned/icustays.parquet
+Deleting /blue/cai5720/omerkahveci/MIMIC/curated_dataset/blood_gas_study/cleaned/diagnoses.parquet
+Deleting /blue/cai5720/omerkahveci/MIMIC/curated_dataset/blood_gas_study/cleaned/spo2.parquet
+Deleting /blue/cai5720/omerkahveci/MIMIC/curated_dataset/blood_gas_study/cleaned/sao2.parquet
+Deleting /blue/cai5720/omerkahveci/MIMIC/curated_dataset/blood_gas_study/cleaned/vitals.parquet
+Deleting /blue/cai5720/omerkahveci/MIMIC/curated_dataset/blood_gas_study/cleaned/labs.parquet
+Deleting /blue/cai5720/omerkahveci/MIMIC/curated_dataset/blood_gas_study/cleaned/vasopressors.parquet
+Deleting /blue/cai5720/omerkahveci/MIMIC/curated_dataset/blood_gas_study/cleaned/ventilation.parquet
+Deleting /blue/cai5720/omerkahveci/MIMIC/curated_dataset/blood_gas_study/cleaned/metrics
+Deleting /blue/cai5720/omerkahveci/MIMIC/curated_dataset/blood_gas_study/cleaned/summary
+Cleaning patients
+Cleaning encounters
+Cleaning icustays
+Cleaning diagnoses
+Cleaning spo2
+Cleaning sao2
+Cleaning vitals
+Cleaning labs
+Cleaning vasopressors
+Cleaning ventilation
+Cleaning changes:
+       table               variable          column       action     rows
+    rule
+    patients                             anchor_age    converted    15061
+    stored as text, converted to numbers
+    patients                            anchor_year    converted    15061
+    stored as text, converted to numbers
+    patients                                    dod    converted     5576
+    stored as text, converted to datetimes
+    patients                                               total    15061
+    rows after cleaning
+  encounters                              admittime    converted    55275
+    stored as text, converted to datetimes
+  encounters                              dischtime    converted    55275
+    stored as text, converted to datetimes
+  encounters                              deathtime    converted     3470
+    stored as text, converted to datetimes
+  encounters                              edregtime    converted    33416
+    stored as text, converted to datetimes
+  encounters                              edouttime    converted    33416
+    stored as text, converted to datetimes
+  encounters                   race      race_group      derived     1216
+    race_group = Asian
+  encounters                   race      race_group      derived     8238
+    race_group = Black
+  encounters                   race      race_group      derived     2868
+    race_group = Hispanic
+  encounters                   race      race_group      derived     2192
+    race_group = Other
+  encounters                   race      race_group      derived     3201
+    race_group = Unknown
+  encounters                   race      race_group      derived    37560
+    race_group = White
+  encounters                                               total    55275
+    rows after cleaning
+    icustays                                 intime    converted    26756
+    stored as text, converted to datetimes
+    icustays                                outtime    converted    26751
+    stored as text, converted to datetimes
+    icustays                                    los    converted    26751
+    stored as text, converted to numbers
+    icustays                                               total    26756
+    rows after cleaning
+   diagnoses                                seq_num    converted   935466
+    stored as text, converted to numbers
+   diagnoses                                               total   935466
+    rows after cleaning
+        spo2                           caregiver_id    converted  3593812              ID stored as float
+    text, trailing .0 removed so it joins across tables
+        spo2                              charttime    converted  3732358
+    stored as text, converted to datetimes
+        spo2                              storetime    converted  3732358
+    stored as text, converted to datetimes
+        spo2                               valuenum    converted  3732358
+    stored as text, converted to numbers
+        spo2                               valuenum dropped_rows     5515
+    valuenum outside plausible range [70, 100] %
+        spo2                                               total  3726843
+    rows after cleaning
+        sao2                                hadm_id    converted   112698              ID stored as float
+    text, trailing .0 removed so it joins across tables
+        sao2                              charttime    converted   114764
+    stored as text, converted to datetimes
+        sao2                              storetime    converted   114762
+    stored as text, converted to datetimes
+        sao2                               valuenum    converted   114680
+    stored as text, converted to numbers
+        sao2                               valuenum dropped_rows       84
+    valuenum missing
+        sao2                               valuenum dropped_rows      522
+    valuenum outside plausible range [70, 100] %
+        sao2                                               total   114158
+    rows after cleaning
+      vitals                           caregiver_id    converted 12674283              ID stored as float
+    text, trailing .0 removed so it joins across tables
+      vitals                              charttime    converted 13163915
+    stored as text, converted to datetimes
+      vitals                              storetime    converted 13163915
+    stored as text, converted to datetimes
+      vitals                               valuenum    converted 13163915
+    stored as text, converted to numbers
+      vitals            temperature        valuenum    converted   835588
+    °F item converted to °C
+      vitals            temperature        valuenum    converted      413                  °C item with a
+    value only plausible in °F (77–113) converted to °C
+      vitals            temperature        valuenum    converted      326                        °F item
+    with a value only plausible in °C (25–45) kept as °C
+      vitals            temperature          itemid    relabeled   835914
+    °F item relabeled as the °C item 223762
+      vitals                   fio2        valuenum    converted       71
+    FiO2 fraction in (0, 1] converted to %
+      vitals                   fio2        valueuom    relabeled   648865
+    FiO2 unit missing, set to %
+      vitals             heart_rate        valuenum dropped_rows    26933
+    valuenum outside plausible range [30, 140]
+      vitals       respiratory_rate        valuenum dropped_rows    24652
+    valuenum outside plausible range [5, 50]
+      vitals mean_arterial_pressure        valuenum dropped_rows    60067
+    valuenum outside plausible range [50, 180]
+      vitals            temperature        valuenum dropped_rows      541
+    valuenum outside plausible range [32, 42]
+      vitals                   fio2        valuenum dropped_rows     1723
+    valuenum outside plausible range [21, 100]
+      vitals                 weight        valuenum dropped_rows       16
+    valuenum outside plausible range [20, 400]
+      vitals                 height        valuenum dropped_rows       51
+    valuenum outside plausible range [100, 250]
+      vitals                                        dropped_rows       73   duplicate of an earlier row
+    on (subject_id, stay_id, itemid, charttime, valuenum)
+      vitals                                               total 13049859
+    rows after cleaning
+        labs                                hadm_id    converted  2767765              ID stored as float
+    text, trailing .0 removed so it joins across tables
+        labs                              charttime    converted  3228297
+    stored as text, converted to datetimes
+        labs                              storetime    converted  3228286
+    stored as text, converted to datetimes
+        labs                               valuenum    converted  3223367
+    stored as text, converted to numbers
+        labs                        ref_range_lower    converted  3228297
+    stored as text, converted to numbers
+        labs                        ref_range_upper    converted  3228297
+    stored as text, converted to numbers
+        labs                albumin        valueuom    relabeled        4 albumin labeled mg/dL but value
+    already in the g/dL range [0.5, 10]; unit corrected
+        labs             hemoglobin        valuenum dropped_rows     1213
+    valuenum missing
+        labs   hemoglobin_blood_gas        valuenum dropped_rows        3
+    valuenum missing
+        labs   hemoglobin_blood_gas        valuenum dropped_rows       28
+    valuenum outside plausible range [1, 25]
+        labs             creatinine        valuenum dropped_rows      376
+    valuenum missing
+        labs             creatinine        valuenum dropped_rows       52
+    valuenum outside plausible range [0.1, 30]
+        labs                lactate        valuenum dropped_rows      102
+    valuenum missing
+        labs                lactate        valuenum dropped_rows        4
+    valuenum outside plausible range [0.1, 30]
+        labs                     ph        valuenum dropped_rows      188
+    valuenum missing
+        labs                     ph        valuenum dropped_rows        9
+    valuenum outside plausible range [6.5, 8]
+        labs                   pco2        valuenum dropped_rows      322
+    valuenum missing
+        labs                   pco2        valuenum dropped_rows        3
+    valuenum outside plausible range [5, 200]
+        labs                    po2        valuenum dropped_rows      172
+    valuenum missing
+        labs                    po2        valuenum dropped_rows       16
+    valuenum outside plausible range [10, 800]
+        labs                albumin        valuenum dropped_rows       62
+    valuenum missing
+        labs                albumin        valuenum dropped_rows        5
+    valuenum outside plausible range [0.5, 10]
+        labs        bilirubin_total        valuenum dropped_rows     2480
+    valuenum missing
+        labs      carboxyhemoglobin        valuenum dropped_rows        6
+    valuenum missing
+        labs          methemoglobin        valuenum dropped_rows        6
+    valuenum missing
+        labs                                               total  3223250
+    rows after cleaning
+vasopressors                              starttime    converted   478237
+    stored as text, converted to datetimes
+vasopressors                                endtime    converted   478237
+    stored as text, converted to datetimes
+vasopressors                              storetime    converted   478237
+    stored as text, converted to datetimes
+vasopressors                                 amount    converted   478237
+    stored as text, converted to numbers
+vasopressors                                   rate    converted   478237
+    stored as text, converted to numbers
+vasopressors                          patientweight    converted   478237
+    stored as text, converted to numbers
+vasopressors                         originalamount    converted   478237
+    stored as text, converted to numbers
+vasopressors                           originalrate    converted   478237
+    stored as text, converted to numbers
+vasopressors                            totalamount    converted   478237
+    stored as text, converted to numbers
+vasopressors                          patientweight  set_missing      484
+    patientweight outside plausible range [20, 400] kg
+vasopressors                                 amount    converted       13
+    amount converted from mcg to mg
+vasopressors                                   rate    converted        1                       rate
+    converted from mcg/min to mcg/kg/min using patientweight
+vasopressors            vasopressin            rate    converted        3
+    rate converted from units/min to units/hour
+vasopressors                                 amount  set_missing        1
+    amount negative
+vasopressors                                   rate  set_missing        1
+    rate negative
+vasopressors         norepinephrine    rate, amount  set_missing      111
+    rate above plausible maximum 5 mcg/kg/min
+vasopressors            epinephrine    rate, amount  set_missing       11
+    rate above plausible maximum 5 mcg/kg/min
+vasopressors          phenylephrine    rate, amount  set_missing      112
+    rate above plausible maximum 20 mcg/kg/min
+vasopressors               dopamine    rate, amount  set_missing       22
+    rate above plausible maximum 50 mcg/kg/min
+vasopressors            vasopressin    rate, amount  set_missing       75
+    rate above plausible maximum 10 units/hour
+vasopressors                                               total   478237
+    rows after cleaning
+ ventilation                           caregiver_id    converted    17078              ID stored as float
+    text, trailing .0 removed so it joins across tables
+ ventilation                              starttime    converted    19202
+    stored as text, converted to datetimes
+ ventilation                                endtime    converted    19202
+    stored as text, converted to datetimes
+ ventilation                              storetime    converted    19202
+    stored as text, converted to datetimes
+ ventilation                          patientweight    converted    19202
+    stored as text, converted to numbers
+ ventilation                         originalamount    converted    19202
+    stored as text, converted to numbers
+ ventilation                           originalrate    converted    19202
+    stored as text, converted to numbers
+ ventilation                                  value    converted    19202
+    stored as text, converted to numbers
+ ventilation                          patientweight  set_missing      166
+    patientweight outside plausible range [20, 400] kg
+ ventilation                                  value    converted       50
+    duration converted from hour to min
+ ventilation                                  value    converted       49
+    duration converted from day to min
+ ventilation                                               total    19202
+    rows after cleaning
+Summarizing patients
+Summarizing encounters
+Summarizing icustays
+Summarizing diagnoses
+Summarizing spo2
+Summarizing sao2
+Summarizing vitals
+Summarizing labs
+Summarizing vasopressors
+Summarizing ventilation
+p05 completed successfully.
+[SLURM] Finished at: Mon Nov 23 07:59:23 PM EST 2026
+p05 completed successfully (/blue/cai5720/omerkahveci/MIMIC/project_status/p05_success.txt).
+```
+
+*Log file: `logs/p05_clean_52516211.out`.*
 
 ## Outputs
 
-**Every cleaning change, as a rule and a row count** (`cleaning_changes.csv`): *not found in the bundle.*
+**Every cleaning change, as a rule and a row count**
+
+| table | variable | column | action | rows | rule | detail |
+|------------|----------------------|---------------|------------|--------|--------------------------------|--------------------------------|
+| patients |  | anchor_​age | converted | 15061 | stored as text, converted to numbers |  |
+| patients |  | anchor_​age | set_​missing | 0 | text could not be parsed as a number |  |
+| patients |  | anchor_​year | converted | 15061 | stored as text, converted to numbers |  |
+| patients |  | anchor_​year | set_​missing | 0 | text could not be parsed as a number |  |
+| patients |  | dod | converted | 5576 | stored as text, converted to datetimes |  |
+| patients |  | dod | set_​missing | 0 | text could not be parsed as a datetime |  |
+| patients |  |  | total | 15061 | rows after cleaning | 15,061 raw rows, 0 dropped (0.00%) |
+| encounters |  | admittime | converted | 55275 | stored as text, converted to datetimes |  |
+| encounters |  | admittime | set_​missing | 0 | text could not be parsed as a datetime |  |
+| encounters |  | dischtime | converted | 55275 | stored as text, converted to datetimes |  |
+| encounters |  | dischtime | set_​missing | 0 | text could not be parsed as a datetime |  |
+| encounters |  | deathtime | converted | 3470 | stored as text, converted to datetimes |  |
+| encounters |  | deathtime | set_​missing | 0 | text could not be parsed as a datetime |  |
+| encounters |  | edregtime | converted | 33416 | stored as text, converted to datetimes |  |
+| encounters |  | edregtime | set_​missing | 0 | text could not be parsed as a datetime |  |
+| encounters |  | edouttime | converted | 33416 | stored as text, converted to datetimes |  |
+| encounters |  | edouttime | set_​missing | 0 | text could not be parsed as a datetime |  |
+| encounters | race | race_​group | derived | 1216 | race_​group = Asian | from 5 raw categories: ASIAN; ASIAN - ASIAN INDIAN; ASIAN - CHINESE; ASIAN - KOREAN; ASIAN - SOUTH EAST ASIAN |
+| encounters | race | race_​group | derived | 8238 | race_​group = Black | from 4 raw categories: BLACK/AFRICAN; BLACK/AFRICAN AMERICAN; BLACK/CAPE VERDEAN; BLACK/CARIBBEAN ISLAND |
+| encounters | race | race_​group | derived | 2868 | race_​group = Hispanic | from 11 raw categories: HISPANIC OR LATINO; HISPANIC/LATINO - CENTRAL AMERICAN; HISPANIC/LATINO - COLUMBIAN; HISPANIC/LATINO - CUBAN; HISPANIC/LATINO - DOMINICAN; HISPANIC/LATINO - GUATEMALAN; HISPANIC/LATINO - HONDURAN; HISPANIC/LATINO - MEXICAN; HISPANIC/LATINO - PUERTO RICAN; HISPANIC/LATINO - SALVADORAN; SOUTH AMERICAN |
+| encounters | race | race_​group | derived | 2192 | race_​group = Other | from 5 raw categories: AMERICAN INDIAN/ALASKA NATIVE; MULTIPLE RACE/ETHNICITY; NATIVE HAWAIIAN OR OTHER PACIFIC ISLANDER; OTHER; PORTUGUESE |
+| encounters | race | race_​group | derived | 3201 | race_​group = Unknown | from 3 raw categories: PATIENT DECLINED TO ANSWER; UNABLE TO OBTAIN; UNKNOWN |
+| encounters | race | race_​group | derived | 37560 | race_​group = White | from 5 raw categories: WHITE; WHITE - BRAZILIAN; WHITE - EASTERN EUROPEAN; WHITE - OTHER EUROPEAN; WHITE - RUSSIAN |
+| encounters |  |  | total | 55275 | rows after cleaning | 55,275 raw rows, 0 dropped (0.00%) |
+| icustays |  | intime | converted | 26756 | stored as text, converted to datetimes |  |
+| icustays |  | intime | set_​missing | 0 | text could not be parsed as a datetime |  |
+| icustays |  | outtime | converted | 26751 | stored as text, converted to datetimes |  |
+| icustays |  | outtime | set_​missing | 0 | text could not be parsed as a datetime |  |
+| icustays |  | los | converted | 26751 | stored as text, converted to numbers |  |
+| icustays |  | los | set_​missing | 0 | text could not be parsed as a number |  |
+| icustays |  |  | total | 26756 | rows after cleaning | 26,756 raw rows, 0 dropped (0.00%) |
+| diagnoses |  | seq_​num | converted | 935466 | stored as text, converted to numbers |  |
+| diagnoses |  | seq_​num | set_​missing | 0 | text could not be parsed as a number |  |
+| diagnoses |  |  | total | 935466 | rows after cleaning | 935,466 raw rows, 0 dropped (0.00%) |
+| spo2 |  | caregiver_​id | converted | 3593812 | ID stored as float text, trailing .0 removed so it joins across tables | e.g. '210.0', '5444.0', '5444.0' |
+| spo2 |  | charttime | converted | 3732358 | stored as text, converted to datetimes |  |
+| spo2 |  | charttime | set_​missing | 0 | text could not be parsed as a datetime |  |
+| spo2 |  | storetime | converted | 3732358 | stored as text, converted to datetimes |  |
+| spo2 |  | storetime | set_​missing | 0 | text could not be parsed as a datetime |  |
+| spo2 |  | valuenum | converted | 3732358 | stored as text, converted to numbers |  |
+| spo2 |  | valuenum | set_​missing | 0 | text could not be parsed as a number |  |
+| spo2 |  | valuenum | dropped_​rows | 0 | valuenum missing |  |
+| spo2 |  | valuenum | dropped_​rows | 5515 | valuenum outside plausible range [70, 100] % | 5,448 below (min -951234); 67 above (max 9.9e+06) |
+| spo2 |  |  | dropped_​rows | 0 | duplicate of an earlier row on (subject_​id, stay_​id, itemid, charttime, valuenum) |  |
+| spo2 |  |  | total | 3726843 | rows after cleaning | 3,732,358 raw rows, 5,515 dropped (0.15%) |
+| sao2 |  | hadm_​id | converted | 112698 | ID stored as float text, trailing .0 removed so it joins across tables | e.g. '23395056.0', '23395056.0', '26487500.0' |
+| sao2 |  | charttime | converted | 114764 | stored as text, converted to datetimes |  |
+| sao2 |  | charttime | set_​missing | 0 | text could not be parsed as a datetime |  |
+| sao2 |  | storetime | converted | 114762 | stored as text, converted to datetimes |  |
+| sao2 |  | storetime | set_​missing | 0 | text could not be parsed as a datetime |  |
+| sao2 |  | valuenum | converted | 114680 | stored as text, converted to numbers |  |
+| sao2 |  | valuenum | set_​missing | 0 | text could not be parsed as a number |  |
+| sao2 |  | ref_​range_​lower | converted | 0 | stored as text, converted to numbers |  |
+| sao2 |  | ref_​range_​lower | set_​missing | 0 | text could not be parsed as a number |  |
+| sao2 |  | ref_​range_​upper | converted | 0 | stored as text, converted to numbers |  |
+| sao2 |  | ref_​range_​upper | set_​missing | 0 | text could not be parsed as a number |  |
+| sao2 |  | valuenum | dropped_​rows | 84 | valuenum missing |  |
+| sao2 |  | valuenum | dropped_​rows | 522 | valuenum outside plausible range [70, 100] % | 511 below (min 0.8); 11 above (max 998) |
+| sao2 |  |  | dropped_​rows | 0 | duplicate of an earlier row on (subject_​id, specimen_​id, itemid) |  |
+| sao2 |  |  | total | 114158 | rows after cleaning | 114,764 raw rows, 606 dropped (0.53%) |
+| vitals |  | caregiver_​id | converted | 12674283 | ID stored as float text, trailing .0 removed so it joins across tables | e.g. '210.0', '210.0', '3527.0' |
+| vitals |  | charttime | converted | 13163915 | stored as text, converted to datetimes |  |
+| vitals |  | charttime | set_​missing | 0 | text could not be parsed as a datetime |  |
+| vitals |  | storetime | converted | 13163915 | stored as text, converted to datetimes |  |
+| vitals |  | storetime | set_​missing | 0 | text could not be parsed as a datetime |  |
+| vitals |  | valuenum | converted | 13163915 | stored as text, converted to numbers |  |
+| vitals |  | valuenum | set_​missing | 0 | text could not be parsed as a number |  |
+| vitals | temperature | valuenum | converted | 835588 | °F item converted to °C | C = (F - 32) * 5/9 |
+| vitals | temperature | valuenum | converted | 413 | °C item with a value only plausible in °F (77–113) converted to °C |  |
+| vitals | temperature | valuenum | converted | 326 | °F item with a value only plausible in °C (25–45) kept as °C |  |
+| vitals | temperature | itemid | relabeled | 835914 | °F item relabeled as the °C item 223762 |  |
+| vitals | fio2 | valuenum | converted | 71 | FiO2 fraction in (0, 1] converted to % |  |
+| vitals | fio2 | valueuom | relabeled | 648865 | FiO2 unit missing, set to % |  |
+| vitals | heart_​rate | valuenum | dropped_​rows | 0 | valuenum missing |  |
+| vitals | heart_​rate | valuenum | dropped_​rows | 26933 | valuenum outside plausible range [30, 140] | 2,029 below (min -241395); 24,904 above (max 1e+07) |
+| vitals | respiratory_​rate | valuenum | dropped_​rows | 0 | valuenum missing |  |
+| vitals | respiratory_​rate | valuenum | dropped_​rows | 24652 | valuenum outside plausible range [5, 50] | 21,779 below (min 0); 2,873 above (max 7.0004e+06) |
+| vitals | mean_​arterial_​pressure | valuenum | dropped_​rows | 0 | valuenum missing |  |
+| vitals | mean_​arterial_​pressure | valuenum | dropped_​rows | 60067 | valuenum outside plausible range [50, 180] | 54,679 below (min -22767); 5,388 above (max 3.33333e+06) |
+| vitals | temperature | valuenum | dropped_​rows | 0 | valuenum missing |  |
+| vitals | temperature | valuenum | dropped_​rows | 541 | valuenum outside plausible range [32, 42] | 480 below (min -17.7778); 61 above (max 130051) |
+| vitals | fio2 | valuenum | dropped_​rows | 0 | valuenum missing |  |
+| vitals | fio2 | valuenum | dropped_​rows | 1723 | valuenum outside plausible range [21, 100] | 1,705 below (min 0); 18 above (max 40100) |
+| vitals | weight | valuenum | dropped_​rows | 0 | valuenum missing |  |
+| vitals | weight | valuenum | dropped_​rows | 16 | valuenum outside plausible range [20, 400] | 13 below (min 1); 3 above (max 1251) |
+| vitals | height | valuenum | dropped_​rows | 0 | valuenum missing |  |
+| vitals | height | valuenum | dropped_​rows | 51 | valuenum outside plausible range [100, 250] | 48 below (min 0); 3 above (max 423) |
+| vitals |  |  | dropped_​rows | 73 | duplicate of an earlier row on (subject_​id, stay_​id, itemid, charttime, valuenum) |  |
+| vitals |  |  | total | 13049859 | rows after cleaning | 13,163,915 raw rows, 114,056 dropped (0.87%) |
+| labs |  | hadm_​id | converted | 2767765 | ID stored as float text, trailing .0 removed so it joins across tables | e.g. '23395056.0', '23395056.0', '23395056.0' |
+| labs |  | charttime | converted | 3228297 | stored as text, converted to datetimes |  |
+| labs |  | charttime | set_​missing | 0 | text could not be parsed as a datetime |  |
+| labs |  | storetime | converted | 3228286 | stored as text, converted to datetimes |  |
+| labs |  | storetime | set_​missing | 0 | text could not be parsed as a datetime |  |
+| labs |  | valuenum | converted | 3223367 | stored as text, converted to numbers |  |
+| labs |  | valuenum | set_​missing | 0 | text could not be parsed as a number |  |
+| labs |  | ref_​range_​lower | converted | 3228297 | stored as text, converted to numbers |  |
+| labs |  | ref_​range_​lower | set_​missing | 0 | text could not be parsed as a number |  |
+| labs |  | ref_​range_​upper | converted | 3228297 | stored as text, converted to numbers |  |
+| labs |  | ref_​range_​upper | set_​missing | 0 | text could not be parsed as a number |  |
+| labs | albumin | valuenum | converted | 0 | albumin converted from mg/dL to g/dL | `/ 1000` |
+| labs | albumin | valueuom | relabeled | 4 | albumin labeled mg/dL but value already in the g/dL range [0.5, 10]; unit corrected |  |
+| labs | hemoglobin | valuenum | dropped_​rows | 1213 | valuenum missing |  |
+| labs | hemoglobin | valuenum | dropped_​rows | 0 | valuenum outside plausible range [1, 25] |  |
+| labs | hemoglobin_​blood_​gas | valuenum | dropped_​rows | 3 | valuenum missing |  |
+| labs | hemoglobin_​blood_​gas | valuenum | dropped_​rows | 28 | valuenum outside plausible range [1, 25] | 24 below (min 0); 4 above (max 137) |
+| labs | creatinine | valuenum | dropped_​rows | 376 | valuenum missing |  |
+| labs | creatinine | valuenum | dropped_​rows | 52 | valuenum outside plausible range [0.1, 30] | 48 below (min 0); 4 above (max 736) |
+| labs | lactate | valuenum | dropped_​rows | 102 | valuenum missing |  |
+| labs | lactate | valuenum | dropped_​rows | 4 | valuenum outside plausible range [0.1, 30] | 1 below (min 0); 3 above (max 1.2761e+06) |
+| labs | ph | valuenum | dropped_​rows | 188 | valuenum missing |  |
+| labs | ph | valuenum | dropped_​rows | 9 | valuenum outside plausible range [6.5, 8] | 9 below (min 0) |
+| labs | pco2 | valuenum | dropped_​rows | 322 | valuenum missing |  |
+| labs | pco2 | valuenum | dropped_​rows | 3 | valuenum outside plausible range [5, 200] | 1 below (min 0); 2 above (max 210) |
+| labs | po2 | valuenum | dropped_​rows | 172 | valuenum missing |  |
+| labs | po2 | valuenum | dropped_​rows | 16 | valuenum outside plausible range [10, 800] | 15 below (min -32); 1 above (max 914) |
+| labs | albumin | valuenum | dropped_​rows | 62 | valuenum missing |  |
+| labs | albumin | valuenum | dropped_​rows | 5 | valuenum outside plausible range [0.5, 10] | 5 below (min 0.3) |
+| labs | bilirubin_​total | valuenum | dropped_​rows | 2480 | valuenum missing |  |
+| labs | bilirubin_​total | valuenum | dropped_​rows | 0 | valuenum outside plausible range [0, 100] |  |
+| labs | carboxyhemoglobin | valuenum | dropped_​rows | 6 | valuenum missing |  |
+| labs | carboxyhemoglobin | valuenum | dropped_​rows | 0 | valuenum outside plausible range [0, 100] |  |
+| labs | methemoglobin | valuenum | dropped_​rows | 6 | valuenum missing |  |
+| labs | methemoglobin | valuenum | dropped_​rows | 0 | valuenum outside plausible range [0, 100] |  |
+| labs |  |  | dropped_​rows | 0 | duplicate of an earlier row on (subject_​id, specimen_​id, itemid) |  |
+| labs |  |  | total | 3223250 | rows after cleaning | 3,228,297 raw rows, 5,047 dropped (0.16%) |
+| vasopressors |  | starttime | converted | 478237 | stored as text, converted to datetimes |  |
+| vasopressors |  | starttime | set_​missing | 0 | text could not be parsed as a datetime |  |
+| vasopressors |  | endtime | converted | 478237 | stored as text, converted to datetimes |  |
+| vasopressors |  | endtime | set_​missing | 0 | text could not be parsed as a datetime |  |
+| vasopressors |  | storetime | converted | 478237 | stored as text, converted to datetimes |  |
+| vasopressors |  | storetime | set_​missing | 0 | text could not be parsed as a datetime |  |
+| vasopressors |  | amount | converted | 478237 | stored as text, converted to numbers |  |
+| vasopressors |  | amount | set_​missing | 0 | text could not be parsed as a number |  |
+| vasopressors |  | rate | converted | 478237 | stored as text, converted to numbers |  |
+| vasopressors |  | rate | set_​missing | 0 | text could not be parsed as a number |  |
+| vasopressors |  | patientweight | converted | 478237 | stored as text, converted to numbers |  |
+| vasopressors |  | patientweight | set_​missing | 0 | text could not be parsed as a number |  |
+| vasopressors |  | originalamount | converted | 478237 | stored as text, converted to numbers |  |
+| vasopressors |  | originalamount | set_​missing | 0 | text could not be parsed as a number |  |
+| vasopressors |  | originalrate | converted | 478237 | stored as text, converted to numbers |  |
+| vasopressors |  | originalrate | set_​missing | 0 | text could not be parsed as a number |  |
+| vasopressors |  | totalamount | converted | 478237 | stored as text, converted to numbers |  |
+| vasopressors |  | totalamount | set_​missing | 0 | text could not be parsed as a number |  |
+| vasopressors |  | patientweight | set_​missing | 484 | patientweight outside plausible range [20, 400] kg | 366 below (min 1); 118 above (max 933.2) |
+| vasopressors |  | amount | converted | 13 | amount converted from mcg to mg | epinephrine, phenylephrine |
+| vasopressors |  | rate | converted | 1 | rate converted from mcg/min to mcg/kg/min using patientweight | phenylephrine |
+| vasopressors | vasopressin | rate | converted | 3 | rate converted from units/min to units/hour |  |
+| vasopressors |  | amount | set_​missing | 1 | amount negative | 1 below (min -0.643) |
+| vasopressors |  | rate | set_​missing | 1 | rate negative | 1 below (min -1.65722) |
+| vasopressors | norepinephrine | rate, amount | set_​missing | 111 | rate above plausible maximum 5 mcg/kg/min | 111 above (max 359.551) |
+| vasopressors | epinephrine | rate, amount | set_​missing | 11 | rate above plausible maximum 5 mcg/kg/min | 11 above (max 41.1429) |
+| vasopressors | phenylephrine | rate, amount | set_​missing | 112 | rate above plausible maximum 20 mcg/kg/min | 112 above (max 880.059) |
+| vasopressors | dopamine | rate, amount | set_​missing | 22 | rate above plausible maximum 50 mcg/kg/min | 22 above (max 4000) |
+| vasopressors | vasopressin | rate, amount | set_​missing | 75 | rate above plausible maximum 10 units/hour | 75 above (max 2400) |
+| vasopressors |  |  | total | 478237 | rows after cleaning | 478,237 raw rows, 0 dropped (0.00%) |
+| ventilation |  | caregiver_​id | converted | 17078 | ID stored as float text, trailing .0 removed so it joins across tables | e.g. '95841.0', '20916.0', '69514.0' |
+| ventilation |  | starttime | converted | 19202 | stored as text, converted to datetimes |  |
+| ventilation |  | starttime | set_​missing | 0 | text could not be parsed as a datetime |  |
+| ventilation |  | endtime | converted | 19202 | stored as text, converted to datetimes |  |
+| ventilation |  | endtime | set_​missing | 0 | text could not be parsed as a datetime |  |
+| ventilation |  | storetime | converted | 19202 | stored as text, converted to datetimes |  |
+| ventilation |  | storetime | set_​missing | 0 | text could not be parsed as a datetime |  |
+| ventilation |  | patientweight | converted | 19202 | stored as text, converted to numbers |  |
+| ventilation |  | patientweight | set_​missing | 0 | text could not be parsed as a number |  |
+| ventilation |  | originalamount | converted | 19202 | stored as text, converted to numbers |  |
+| ventilation |  | originalamount | set_​missing | 0 | text could not be parsed as a number |  |
+| ventilation |  | originalrate | converted | 19202 | stored as text, converted to numbers |  |
+| ventilation |  | originalrate | set_​missing | 0 | text could not be parsed as a number |  |
+| ventilation |  | value | converted | 19202 | stored as text, converted to numbers |  |
+| ventilation |  | value | set_​missing | 0 | text could not be parsed as a number |  |
+| ventilation |  | patientweight | set_​missing | 166 | patientweight outside plausible range [20, 400] kg | 159 below (min 1); 7 above (max 965.5) |
+| ventilation |  | value | converted | 50 | duration converted from hour to min | x 60 |
+| ventilation |  | value | converted | 49 | duration converted from day to min | x 1440 |
+| ventilation |  | endtime | dropped_​rows | 0 | endtime not after starttime |  |
+| ventilation |  |  | total | 19202 | rows after cleaning | 19,202 raw rows, 0 dropped (0.00%) |
+
+: Output of `src/p05_clean_data.py`: `cleaning_changes.csv`.
 
 
 # p06: `src/p06_generate_variables_outcomes.py`
@@ -181,11 +833,183 @@ variables_summary_dir/visuals/<column>.png
 
 ## Run log
 
-*No log for this step in the bundle.*
+```
+[SLURM] Account: cai5720; started at: Wed Nov 25 12:57:35 PM EST 2026
+Deleting
+    /blue/cai5720/omerkahveci/MIMIC/curated_dataset/blood_gas_study/cleaned/variables/all_variables.parqu
+    et
+Deleting
+    /blue/cai5720/omerkahveci/MIMIC/curated_dataset/blood_gas_study/cleaned/variables/column_dictionary.c
+    sv
+Deleting
+    /blue/cai5720/omerkahveci/MIMIC/curated_dataset/blood_gas_study/cleaned/variables/run_settings.json
+Deleting /blue/cai5720/omerkahveci/MIMIC/curated_dataset/blood_gas_study/cleaned/variables/summary
+65,314 pairs from 14,965 patients and 15,822 admissions; hidden hypoxemia in 2.1% of pairs
+                                      column     role  missing_pct
+                                  subject_id       id         0.00
+                                     hadm_id       id         0.00
+                                 specimen_id       id         0.00
+                                     stay_id       id         0.00
+                                    abg_time metadata         0.00
+                                   spo2_time metadata         0.00
+                     spo2_minutes_before_abg metadata         0.00
+                    pair_number_in_encounter metadata         0.00
+                  is_first_pair_in_encounter metadata         0.00
+                                        spo2  bedside         0.00
+                                        sao2  outcome         0.00
+                                       error  outcome         0.00
+                            hidden_hypoxemia  outcome         0.00
+                                   prev_sao2  bedside        16.68
+                prev_sao2_minutes_before_abg metadata        16.68
+                                  prev_error  bedside        24.23
+                       prev_hidden_hypoxemia  bedside        24.23
+                prev_pair_minutes_before_abg metadata        24.23
+                                  age_at_abg  bedside         0.00
+                                      female  bedside         0.00
+                                  race_group  bedside         0.00
+                        hospital_expire_flag  outcome         0.00
+                                  heart_rate  bedside        65.64
+               heart_rate_minutes_before_abg metadata        65.64
+                            respiratory_rate  bedside        66.21
+         respiratory_rate_minutes_before_abg metadata        66.21
+                      mean_arterial_pressure  bedside        67.02
+   mean_arterial_pressure_minutes_before_abg metadata        67.02
+                                 temperature  bedside        30.11
+              temperature_minutes_before_abg metadata        30.11
+                                        fio2  bedside        13.20
+                     fio2_minutes_before_abg metadata        13.20
+                                      weight  bedside         0.01
+                   weight_minutes_before_abg metadata         0.01
+                                      height  bedside         5.22
+                   height_minutes_before_abg metadata         5.22
+                                        pco2 from_abg         1.48
+                                   prev_pco2  bedside         2.18
+                prev_pco2_minutes_before_abg metadata         2.18
+                                         po2 from_abg         1.46
+                                    prev_po2  bedside         2.18
+                 prev_po2_minutes_before_abg metadata         2.18
+                                          ph from_abg         0.79
+                                     prev_ph  bedside         2.07
+                  prev_ph_minutes_before_abg metadata         2.07
+                                     lactate from_abg        45.53
+                                prev_lactate  bedside        61.14
+             prev_lactate_minutes_before_abg metadata        61.14
+                        hemoglobin_blood_gas from_abg        95.16
+                   prev_hemoglobin_blood_gas  bedside        18.84
+prev_hemoglobin_blood_gas_minutes_before_abg metadata        18.84
+                                  hemoglobin  bedside         1.54
+               hemoglobin_minutes_before_abg metadata         1.54
+                           carboxyhemoglobin from_abg        99.73
+                      prev_carboxyhemoglobin  bedside        95.39
+   prev_carboxyhemoglobin_minutes_before_abg metadata        95.39
+                               methemoglobin from_abg        99.63
+                          prev_methemoglobin  bedside        96.26
+       prev_methemoglobin_minutes_before_abg metadata        96.26
+                                  creatinine  bedside         1.46
+               creatinine_minutes_before_abg metadata         1.46
+                                     albumin  bedside        73.80
+                  albumin_minutes_before_abg metadata        73.80
+                             bilirubin_total  bedside        51.58
+          bilirubin_total_minutes_before_abg metadata        51.58
+                              norepinephrine  bedside         0.00
+                                 epinephrine  bedside         0.00
+                               phenylephrine  bedside         0.00
+                                 vasopressin  bedside         0.00
+                                    dopamine  bedside         0.00
+                             any_vasopressor  bedside         0.00
+                        invasive_ventilation  bedside         0.00
+                     noninvasive_ventilation  bedside         0.00
+                                         bmi  bedside         6.70
+Summarizing all_variables
+p06 completed successfully.
+[SLURM] Finished at: Wed Nov 25 12:57:59 PM EST 2026
+p06 completed successfully (/blue/cai5720/omerkahveci/MIMIC/project_status/p06_success.txt).
+```
+
+*Log file: `logs/p06_52783520.out`.*
 
 ## Outputs
 
-**Column dictionary of the analysis table** (`column_dictionary.csv`): *not found in the bundle.*
+**Column dictionary of the analysis table**
+
+| column | role | description | source | window | evidence | missing_​pct |
+|--------------------------------|--------|--------------------------------|------------|--------------------------------|--------------------------------|-------|
+| subject_​id | id | Patient | pairs |  |  | 0.0 |
+| hadm_​id | id | Hospital admission (from the SaO2, else the paired SpO2) | pairs |  |  | 0.0 |
+| specimen_​id | id | ABG specimen of the SaO2 | pairs |  |  | 0.0 |
+| stay_​id | id | ICU stay of the paired SpO2 | pairs |  |  | 0.0 |
+| abg_​time | metadata | Time of the arterial blood gas draw | pairs |  | Wong2021, Matos2024 | 0.0 |
+| spo2_​time | metadata | Time of the paired SpO2 | pairs |  | Wong2021, Matos2024 | 0.0 |
+| spo2_​minutes_​before_​abg | metadata | Minutes from the SpO2 to the ABG (0–30) | pairs |  | Wong2021, Matos2024 | 0.0 |
+| pair_​number_​in_​encounter | metadata | 1 for the admission's first pair, 2 for the second, ... | pairs |  |  | 0.0 |
+| is_​first_​pair_​in_​encounter | metadata | 1 for the admission's first pair, else 0 | pairs |  |  | 0.0 |
+| spo2 | bedside | Pulse oximeter SpO2 (%) | pairs |  |  | 0.0 |
+| sao2 | outcome | Arterial SaO2 (%), the reference | pairs |  |  | 0.0 |
+| error | outcome | SpO2 - SaO2 (percentage points) | pairs |  |  | 0.0 |
+| hidden_​hypoxemia | outcome | 1 if SpO2 >= 88% and SaO2 < 88%, else 0 | pairs |  | Wong2021, Matos2024 | 0.0 |
+| prev_​sao2 | bedside | SaO2 of the previous arterial blood gas in the admission | sao2 | strictly before the ABG, same admission | Valbuena2022 | 16.68 |
+| prev_​sao2_​minutes_​before_​abg | metadata | Minutes between the previous and this ABG |  |  |  | 16.68 |
+| prev_​error | bedside | SpO2 - SaO2 of the previous pair in the admission | pairs | previous pair strictly before the ABG, same admission | Valbuena2022 | 24.23 |
+| prev_​hidden_​hypoxemia | bedside | Hidden hypoxemia (0/1) at the previous pair in the admission | pairs | previous pair strictly before the ABG, same admission | Valbuena2022 | 24.23 |
+| prev_​pair_​minutes_​before_​abg | metadata | Minutes between the previous pair's ABG and this ABG |  |  |  | 24.23 |
+| age_​at_​abg | bedside | Age (years) at the ABG, capped at 91 (MIMIC's top code for ages over 89) | patients | fixed | Martins2024, Sato2025 | 0.0 |
+| female | bedside | 1 if sex is female, else 0 | patients | fixed | Martins2024, Sato2025 | 0.0 |
+| race_​group | bedside | Race group of the admission (else the patient's most common) | encounters | admission | Sjoding2020, Wong2021 | 0.0 |
+| hospital_​expire_​flag | outcome | 1 if the patient died in this admission, else 0 | encounters | admission | Wong2021 | 0.0 |
+| heart_​rate | bedside | latest heart_​rate strictly before the ABG, at most 10 min, same admission | vitals | strictly before the ABG, at most 10 min, same admission | Sato2025, Martins2024 | 65.64 |
+| heart_​rate_​minutes_​before_​abg | metadata | Minutes from heart_​rate to the ABG |  |  |  | 65.64 |
+| respiratory_​rate | bedside | latest respiratory_​rate strictly before the ABG, at most 10 min, same admission | vitals | strictly before the ABG, at most 10 min, same admission | Sato2025, Mettler2024, Martins2024 | 66.21 |
+| respiratory_​rate_​minutes_​before_​abg | metadata | Minutes from respiratory_​rate to the ABG |  |  |  | 66.21 |
+| mean_​arterial_​pressure | bedside | latest mean_​arterial_​pressure strictly before the ABG, at most 10 min, same admission | vitals | strictly before the ABG, at most 10 min, same admission | Sato2025, Martins2024 | 67.02 |
+| mean_​arterial_​pressure_​minutes_​before_​abg | metadata | Minutes from mean_​arterial_​pressure to the ABG |  |  |  | 67.02 |
+| temperature | bedside | latest temperature strictly before the ABG, at most 180 min, same admission | vitals | strictly before the ABG, at most 180 min, same admission | Sato2025, Martins2024, TwoCentre | 30.11 |
+| temperature_​minutes_​before_​abg | metadata | Minutes from temperature to the ABG |  |  |  | 30.11 |
+| fio2 | bedside | latest fio2 strictly before the ABG, at most 240 min, same admission | vitals | strictly before the ABG, at most 240 min, same admission | Gottlieb2022, CovidICU | 13.2 |
+| fio2_​minutes_​before_​abg | metadata | Minutes from fio2 to the ABG |  |  |  | 13.2 |
+| weight | bedside | latest weight strictly before the ABG, same admission | vitals | strictly before the ABG, same admission | Sato2025 | 0.01 |
+| weight_​minutes_​before_​abg | metadata | Minutes from weight to the ABG |  |  |  | 0.01 |
+| height | bedside | latest height strictly before the ABG, same admission | vitals | strictly before the ABG, same admission | Sato2025 | 5.22 |
+| height_​minutes_​before_​abg | metadata | Minutes from height to the ABG |  |  |  | 5.22 |
+| pco2 | from_​abg | pco2 measured on the SaO2's own specimen | labs | same specimen | Mettler2024 | 1.48 |
+| prev_​pco2 | bedside | latest prev_​pco2 strictly before the ABG, same admission | labs | strictly before the ABG, same admission | Mettler2024 | 2.18 |
+| prev_​pco2_​minutes_​before_​abg | metadata | Minutes from prev_​pco2 to the ABG |  |  |  | 2.18 |
+| po2 | from_​abg | po2 measured on the SaO2's own specimen | labs | same specimen | CovidICU | 1.46 |
+| prev_​po2 | bedside | latest prev_​po2 strictly before the ABG, same admission | labs | strictly before the ABG, same admission | CovidICU | 2.18 |
+| prev_​po2_​minutes_​before_​abg | metadata | Minutes from prev_​po2 to the ABG |  |  |  | 2.18 |
+| ph | from_​abg | ph measured on the SaO2's own specimen | labs | same specimen | SepsisED | 0.79 |
+| prev_​ph | bedside | latest prev_​ph strictly before the ABG, same admission | labs | strictly before the ABG, same admission | SepsisED | 2.07 |
+| prev_​ph_​minutes_​before_​abg | metadata | Minutes from prev_​ph to the ABG |  |  |  | 2.07 |
+| lactate | from_​abg | lactate measured on the SaO2's own specimen | labs | same specimen | Matos2024, Martins2024, SepsisED | 45.53 |
+| prev_​lactate | bedside | latest prev_​lactate strictly before the ABG, at most 240 min, same admission | labs | strictly before the ABG, at most 240 min, same admission | Matos2024, Martins2024, SepsisED | 61.14 |
+| prev_​lactate_​minutes_​before_​abg | metadata | Minutes from prev_​lactate to the ABG |  |  |  | 61.14 |
+| hemoglobin_​blood_​gas | from_​abg | hemoglobin_​blood_​gas measured on the SaO2's own specimen | labs | same specimen | Mettler2024, Martins2024 | 95.16 |
+| prev_​hemoglobin_​blood_​gas | bedside | latest prev_​hemoglobin_​blood_​gas strictly before the ABG, same admission | labs | strictly before the ABG, same admission | Mettler2024, Martins2024 | 18.84 |
+| prev_​hemoglobin_​blood_​gas_​minutes_​before_​abg | metadata | Minutes from prev_​hemoglobin_​blood_​gas to the ABG |  |  |  | 18.84 |
+| hemoglobin | bedside | latest hemoglobin strictly before the ABG, at most 1440 min, same admission | labs | strictly before the ABG, at most 1440 min, same admission | Mettler2024, Martins2024, Matos2024 | 1.54 |
+| hemoglobin_​minutes_​before_​abg | metadata | Minutes from hemoglobin to the ABG |  |  |  | 1.54 |
+| carboxyhemoglobin | from_​abg | carboxyhemoglobin measured on the SaO2's own specimen | labs | same specimen | Reviews | 99.73 |
+| prev_​carboxyhemoglobin | bedside | latest prev_​carboxyhemoglobin strictly before the ABG, same admission | labs | strictly before the ABG, same admission | Reviews | 95.39 |
+| prev_​carboxyhemoglobin_​minutes_​before_​abg | metadata | Minutes from prev_​carboxyhemoglobin to the ABG |  |  |  | 95.39 |
+| methemoglobin | from_​abg | methemoglobin measured on the SaO2's own specimen | labs | same specimen | Reviews | 99.63 |
+| prev_​methemoglobin | bedside | latest prev_​methemoglobin strictly before the ABG, same admission | labs | strictly before the ABG, same admission | Reviews | 96.26 |
+| prev_​methemoglobin_​minutes_​before_​abg | metadata | Minutes from prev_​methemoglobin to the ABG |  |  |  | 96.26 |
+| creatinine | bedside | latest creatinine strictly before the ABG, at most 1440 min, same admission | labs | strictly before the ABG, at most 1440 min, same admission | Mettler2024, Martins2024, Matos2024, Wong2021 | 1.46 |
+| creatinine_​minutes_​before_​abg | metadata | Minutes from creatinine to the ABG |  |  |  | 1.46 |
+| albumin | bedside | latest albumin strictly before the ABG, at most 1440 min, same admission | labs | strictly before the ABG, at most 1440 min, same admission | Martins2024, Matos2024 | 73.8 |
+| albumin_​minutes_​before_​abg | metadata | Minutes from albumin to the ABG |  |  |  | 73.8 |
+| bilirubin_​total | bedside | latest bilirubin_​total strictly before the ABG, at most 1440 min, same admission | labs | strictly before the ABG, at most 1440 min, same admission | Reviews, Matos2024 | 51.58 |
+| bilirubin_​total_​minutes_​before_​abg | metadata | Minutes from bilirubin_​total to the ABG |  |  |  | 51.58 |
+| norepinephrine | bedside | 1 if norepinephrine is running at the ABG, else 0 | vasopressors | starttime < ABG <= endtime, same admission | Sato2025, ECMO | 0.0 |
+| epinephrine | bedside | 1 if epinephrine is running at the ABG, else 0 | vasopressors | starttime < ABG <= endtime, same admission | Sato2025, ECMO | 0.0 |
+| phenylephrine | bedside | 1 if phenylephrine is running at the ABG, else 0 | vasopressors | starttime < ABG <= endtime, same admission | Sato2025, ECMO | 0.0 |
+| vasopressin | bedside | 1 if vasopressin is running at the ABG, else 0 | vasopressors | starttime < ABG <= endtime, same admission | Sato2025, ECMO | 0.0 |
+| dopamine | bedside | 1 if dopamine is running at the ABG, else 0 | vasopressors | starttime < ABG <= endtime, same admission | Sato2025, ECMO | 0.0 |
+| any_​vasopressor | bedside | 1 if any vasopressor is running at the ABG, else 0 | vasopressors | starttime < ABG <= endtime, same admission | Sato2025 | 0.0 |
+| invasive_​ventilation | bedside | 1 if invasive ventilation is running at the ABG, else 0 | ventilation | starttime < ABG <= endtime, same admission | Sato2025, CovidICU | 0.0 |
+| noninvasive_​ventilation | bedside | 1 if noninvasive ventilation is running at the ABG, else 0 | ventilation | starttime < ABG <= endtime, same admission | Sato2025, CovidICU | 0.0 |
+| bmi | bedside | Body mass index from weight (kg) and height (cm); missing outside 15–50 | vitals | as weight and height | Sato2025 | 6.7 |
+
+: Output of `src/p06_generate_variables_outcomes.py`: `column_dictionary.csv`.
 
 
 # p07: `src/p07_build_cohorts.py`
@@ -232,16 +1056,60 @@ cohorts_dir/table_one.csv            one row per patient (first primary pair), k
 cohorts_dir/run_settings.json
 ```
 
+*This is p07's latest run (November 28), made after p08 and p09 only to add the patients_with_hidden_hypoxemia columns to the cohort flow. The analysis table and the seeded splits (seed 5720) are unchanged, so p08 and p09 used the same cohorts.*
+
 ## Run log
 
-*No log for this step in the bundle.*
+```
+[SLURM] Account: cai5720; started at: Sat Nov 28 06:49:25 PM EST 2026
+Deleting /blue/cai5720/omerkahveci/MIMIC/curated_dataset/blood_gas_study/cleaned/variables/cohorts
+                                                                  step  pairs  patients  admissions
+    hidden_hypoxemia  hidden_hypoxemia_pct  patients_with_hidden_hypoxemia
+    patients_with_hidden_hypoxemia_pct
+                              Pairs with SpO2 <= 30 min before the ABG  65314     14965       15822
+    1379                  2.11                             811                                5.42
+                         Primary cohort: SpO2 <= 10 min before the ABG  26009      9771       10162
+    570                  2.19                             375                                3.84
+                         Primary cohort, race known (race comparisons)  21279      8218        8589
+    429                  2.02                             311                                3.78
+   Primary cohort, SpO2 >= 88% (hidden hypoxemia possible; prediction)  25332      9622       10004
+    570                  2.25                             375                                3.90
+                               Primary cohort, SpO2 >= 88%, race known  20748      8098        8460
+    429                  2.07                             311                                3.84
+Wong cohort: first pair per admission with SpO2 >= 88% <= 5 min before   7018      6803        7018
+    154                  2.19                             154                                2.26
+                                               Wong cohort, race known   5919      5719        5919
+    131                  2.21                             131                                2.29
+          source  published_mimic_iv  ours_all_years  ours_to_2019  ratio_to_2019
+        Wong2021                4353            5645          5020           1.15
+Matos2024 (BOLD)                4921            7136          6174           1.25
+
+random_split, primary cohort
+              pairs  patients  hidden_hypoxemia  covid_pairs  hidden_hypoxemia_pct
+random_split
+test           3939      1490                78          278                  1.98
+train         18302      6826               424         1179                  2.32
+validation     3768      1455                68           91                   1.8
+
+temporal_split, primary cohort
+                pairs  patients  hidden_hypoxemia  covid_pairs  hidden_hypoxemia_pct
+temporal_split
+test             4043      1225               196         1278                  4.85
+train           17862      7005               279          239                  1.56
+validation       4104      1541                95           31                  2.31
+p07 completed successfully.
+[SLURM] Finished at: Sat Nov 28 06:49:31 PM EST 2026
+p07 completed successfully (/blue/cai5720/omerkahveci/MIMIC/project_status/p07_success.txt).
+```
+
+*Log file: `logs/p07_53248632.out`.*
 
 ## Outputs
 
 **Cohort flow**
 
-| step | pairs | patients | admissions | hidden_hypoxemia | hidden_hypoxemia_pct | patients_with_hidden_hypoxemia | patients_with_hidden_hypoxemia_pct |
-|------------------------------------------------------------|-----|--------|----------|----------------|--------------------|------------------------------|----------------------------------|
+| step | pairs | patients | admissions | hidden_​hypoxemia | hidden_​hypoxemia_​pct | patients_​with_​hidden_​hypoxemia | patients_​with_​hidden_​hypoxemia_​pct |
+|--------------------------------|------|--------|----------|---------|---------|---------|---------|
 | Pairs with SpO2 <= 30 min before the ABG | 65314 | 14965 | 15822 | 1379 | 2.11 | 811 | 5.42 |
 | Primary cohort: SpO2 <= 10 min before the ABG | 26009 | 9771 | 10162 | 570 | 2.19 | 375 | 3.84 |
 | Primary cohort, race known (race comparisons) | 21279 | 8218 | 8589 | 429 | 2.02 | 311 | 3.78 |
@@ -255,8 +1123,8 @@ cohorts_dir/run_settings.json
 
 **Our cohort sizes vs published MIMIC-IV cohorts**
 
-| source | definition | published_mimic_iv | ours_all_years | ours_to_2019 | ratio_to_2019 |
-|----------------|------------------------------------------------------------|------------------|--------------|------------|-------------|
+| source | definition | published_​mimic_​iv | ours_​all_​years | ours_​to_​2019 | ratio_​to_​2019 |
+|----------------|--------------------------------|---------|------|------|------|
 | Wong2021 | hospital encounters: first ABG with an SpO2 >= 88% in the 5 min before; Asian, Black, Hispanic or White (Table 1) | 4353 | 5645 | 5020 | 1.15 |
 | Matos2024 (BOLD) | pairs: first per hospitalization, SpO2 in the 5 min before, saturations 70-100% (breakdown from a summary of the paper) | 4921 | 7136 | 6174 | 1.25 |
 
@@ -265,16 +1133,16 @@ cohorts_dir/run_settings.json
 
 **Table 1 (primary cohort, race known, first pair per patient)**
 
-| variable | level | statistic | Overall | White | Black | Hispanic | Asian | Other | missing_pct |
-|-----------------------|-----|---------------|--------------------|--------------------|--------------------|--------------------|--------------------|--------------------|-----------|
+| variable | level | statistic | Overall | White | Black | Hispanic | Asian | Other | missing_​pct |
+|-----------------------|------|---------------|--------------------|--------------------|--------------------|--------------------|--------------------|--------------------|-------|
 | n |  | count | 8,218 | 6,528 | 739 | 331 | 231 | 389 |  |
 | spo2 |  | median [Q1, Q3] | 99.0 [96.0, 100.0] | 98.0 [96.0, 100.0] | 99.0 [96.0, 100.0] | 99.0 [96.0, 100.0] | 99.0 [96.0, 100.0] | 99.0 [96.0, 100.0] | 0.0 |
 | sao2 |  | median [Q1, Q3] | 97.0 [95.0, 98.0] | 97.0 [95.0, 98.0] | 97.0 [94.0, 98.0] | 97.0 [94.5, 98.0] | 97.0 [95.0, 98.0] | 97.0 [95.0, 98.0] | 0.0 |
 | error |  | median [Q1, Q3] | 2.00 [0.00, 3.00] | 2.00 [0.00, 3.00] | 2.00 [1.00, 3.00] | 2.00 [1.00, 3.00] | 2.00 [1.00, 3.00] | 2.00 [0.00, 2.00] | 0.0 |
-| age_at_abg |  | median [Q1, Q3] | 68.0 [59.0, 77.0] | 69.0 [60.0, 77.0] | 65.0 [55.0, 74.0] | 62.0 [51.0, 71.0] | 65.0 [57.0, 74.0] | 67.0 [56.0, 76.0] | 0.0 |
-| heart_rate |  | median [Q1, Q3] | 83.0 [74.0, 95.0] | 82.0 [73.0, 94.0] | 85.0 [75.0, 99.0] | 85.0 [76.0, 98.0] | 84.0 [76.0, 99.0] | 82.0 [70.0, 95.0] | 14.88 |
-| respiratory_rate |  | median [Q1, Q3] | 18.0 [16.0, 23.0] | 18.0 [16.0, 22.0] | 19.0 [16.0, 24.0] | 19.0 [16.0, 23.0] | 18.0 [15.0, 23.8] | 18.0 [15.5, 22.0] | 16.39 |
-| mean_arterial_pressure |  | median [Q1, Q3] | 74.0 [67.0, 83.0] | 74.0 [67.0, 82.0] | 77.0 [69.0, 86.0] | 75.0 [69.0, 84.0] | 75.0 [66.0, 83.0] | 74.0 [66.0, 82.2] | 20.47 |
+| age_​at_​abg |  | median [Q1, Q3] | 68.0 [59.0, 77.0] | 69.0 [60.0, 77.0] | 65.0 [55.0, 74.0] | 62.0 [51.0, 71.0] | 65.0 [57.0, 74.0] | 67.0 [56.0, 76.0] | 0.0 |
+| heart_​rate |  | median [Q1, Q3] | 83.0 [74.0, 95.0] | 82.0 [73.0, 94.0] | 85.0 [75.0, 99.0] | 85.0 [76.0, 98.0] | 84.0 [76.0, 99.0] | 82.0 [70.0, 95.0] | 14.88 |
+| respiratory_​rate |  | median [Q1, Q3] | 18.0 [16.0, 23.0] | 18.0 [16.0, 22.0] | 19.0 [16.0, 24.0] | 19.0 [16.0, 23.0] | 18.0 [15.0, 23.8] | 18.0 [15.5, 22.0] | 16.39 |
+| mean_​arterial_​pressure |  | median [Q1, Q3] | 74.0 [67.0, 83.0] | 74.0 [67.0, 82.0] | 77.0 [69.0, 86.0] | 75.0 [69.0, 84.0] | 75.0 [66.0, 83.0] | 74.0 [66.0, 82.2] | 20.47 |
 | temperature |  | median [Q1, Q3] | 36.7 [36.4, 37.2] | 36.7 [36.4, 37.2] | 36.8 [36.4, 37.2] | 36.7 [36.3, 37.2] | 36.6 [36.3, 37.2] | 36.7 [36.4, 37.1] | 26.44 |
 | fio2 |  | median [Q1, Q3] | 50.0 [40.0, 70.0] | 50.0 [40.0, 70.0] | 50.0 [40.0, 60.0] | 50.0 [40.0, 70.0] | 50.0 [40.0, 60.0] | 50.0 [40.0, 70.0] | 14.44 |
 | weight |  | median [Q1, Q3] | 82.0 [69.7, 97.0] | 82.8 [70.0, 97.5] | 83.0 [70.0, 99.5] | 77.2 [68.2, 90.0] | 66.8 [59.9, 76.0] | 81.8 [68.4, 95.0] | 0.05 |
@@ -286,20 +1154,20 @@ cohorts_dir/run_settings.json
 | hemoglobin |  | median [Q1, Q3] | 10.2 [9.00, 11.5] | 10.2 [9.00, 11.5] | 9.70 [8.40, 11.1] | 10.0 [8.80, 11.2] | 10.0 [8.90, 11.3] | 10.5 [9.20, 11.7] | 3.18 |
 | creatinine |  | median [Q1, Q3] | 1.00 [0.80, 1.60] | 1.00 [0.80, 1.50] | 1.30 [0.90, 2.60] | 1.00 [0.80, 1.70] | 1.00 [0.80, 1.60] | 1.00 [0.80, 1.60] | 3.15 |
 | albumin |  | median [Q1, Q3] | 3.00 [2.50, 3.60] | 3.00 [2.50, 3.60] | 2.90 [2.30, 3.50] | 3.00 [2.50, 3.70] | 3.00 [2.60, 3.65] | 3.10 [2.58, 3.80] | 78.39 |
-| bilirubin_total |  | median [Q1, Q3] | 0.80 [0.40, 1.80] | 0.80 [0.40, 1.80] | 0.80 [0.40, 1.73] | 0.80 [0.45, 2.10] | 1.00 [0.50, 2.27] | 0.80 [0.50, 2.00] | 65.0 |
+| bilirubin_​total |  | median [Q1, Q3] | 0.80 [0.40, 1.80] | 0.80 [0.40, 1.80] | 0.80 [0.40, 1.73] | 0.80 [0.45, 2.10] | 1.00 [0.50, 2.27] | 0.80 [0.50, 2.00] | 65.0 |
 | bmi |  | median [Q1, Q3] | 28.1 [24.6, 32.4] | 28.2 [24.7, 32.5] | 28.1 [24.7, 33.4] | 28.4 [25.1, 32.3] | 24.4 [22.5, 27.6] | 28.1 [24.6, 32.1] | 11.51 |
-| hidden_hypoxemia |  | n (%) | 173 (2.1%) | 129 (2.0%) | 20 (2.7%) | 9 (2.7%) | 10 (4.3%) | 5 (1.3%) | 0.0 |
+| hidden_​hypoxemia |  | n (%) | 173 (2.1%) | 129 (2.0%) | 20 (2.7%) | 9 (2.7%) | 10 (4.3%) | 5 (1.3%) | 0.0 |
 | female |  | n (%) | 2,950 (35.9%) | 2,274 (34.8%) | 340 (46.0%) | 124 (37.5%) | 74 (32.0%) | 138 (35.5%) | 0.0 |
-| hospital_expire_flag |  | n (%) | 1,449 (17.6%) | 1,110 (17.0%) | 175 (23.7%) | 56 (16.9%) | 46 (19.9%) | 62 (15.9%) | 0.0 |
+| hospital_​expire_​flag |  | n (%) | 1,449 (17.6%) | 1,110 (17.0%) | 175 (23.7%) | 56 (16.9%) | 46 (19.9%) | 62 (15.9%) | 0.0 |
 | norepinephrine |  | n (%) | 1,583 (19.3%) | 1,248 (19.1%) | 159 (21.5%) | 55 (16.6%) | 45 (19.5%) | 76 (19.5%) | 0.0 |
 | epinephrine |  | n (%) | 920 (11.2%) | 726 (11.1%) | 82 (11.1%) | 39 (11.8%) | 29 (12.6%) | 44 (11.3%) | 0.0 |
 | phenylephrine |  | n (%) | 1,594 (19.4%) | 1,342 (20.6%) | 84 (11.4%) | 45 (13.6%) | 46 (19.9%) | 77 (19.8%) | 0.0 |
 | vasopressin |  | n (%) | 767 (9.3%) | 578 (8.9%) | 77 (10.4%) | 41 (12.4%) | 27 (11.7%) | 44 (11.3%) | 0.0 |
 | dopamine |  | n (%) | 168 (2.0%) | 133 (2.0%) | 13 (1.8%) | 6 (1.8%) | 5 (2.2%) | 11 (2.8%) | 0.0 |
-| any_vasopressor |  | n (%) | 3,425 (41.7%) | 2,766 (42.4%) | 267 (36.1%) | 122 (36.9%) | 102 (44.2%) | 168 (43.2%) | 0.0 |
-| invasive_ventilation |  | n (%) | 5,767 (70.2%) | 4,605 (70.5%) | 479 (64.8%) | 235 (71.0%) | 166 (71.9%) | 282 (72.5%) | 0.0 |
-| noninvasive_ventilation |  | n (%) | 108 (1.3%) | 86 (1.3%) | 19 (2.6%) | 1 (0.3%) | 0 (0.0%) | 2 (0.5%) | 0.0 |
-| covid_admission |  | n (%) | 170 (2.1%) | 84 (1.3%) | 50 (6.8%) | 17 (5.1%) | 7 (3.0%) | 12 (3.1%) | 0.0 |
+| any_​vasopressor |  | n (%) | 3,425 (41.7%) | 2,766 (42.4%) | 267 (36.1%) | 122 (36.9%) | 102 (44.2%) | 168 (43.2%) | 0.0 |
+| invasive_​ventilation |  | n (%) | 5,767 (70.2%) | 4,605 (70.5%) | 479 (64.8%) | 235 (71.0%) | 166 (71.9%) | 282 (72.5%) | 0.0 |
+| noninvasive_​ventilation |  | n (%) | 108 (1.3%) | 86 (1.3%) | 19 (2.6%) | 1 (0.3%) | 0 (0.0%) | 2 (0.5%) | 0.0 |
+| covid_​admission |  | n (%) | 170 (2.1%) | 84 (1.3%) | 50 (6.8%) | 17 (5.1%) | 7 (3.0%) | 12 (3.1%) | 0.0 |
 
 : Output of `src/p07_build_cohorts.py`: `table_one.csv`.
 
@@ -357,14 +1225,175 @@ saturation_by_spo2.csv, saturation_by_spo2.png, run_settings.json
 
 ## Run log
 
-*No log for this step in the bundle.*
+```
+[SLURM] Account: cai5720; started at: Fri Nov 27 06:30:15 PM EST 2026
+Deleting /blue/cai5720/omerkahveci/MIMIC/curated_dataset/blood_gas_study/cleaned/variables/association
+Fitting primary (complete_case): 9,075 pairs, 4,385 patients
+Fitting wong (complete_case): 2,270 pairs, 2,243 patients
+Fitting primary_without_covid (complete_case): 8,693 pairs, 4,296 patients
+Fitting primary (missing_indicators): 21,279 pairs, 8,218 patients
+               cohort           analysis  pairs  patients  cases  covid_pairs  covid_cases
+              primary      complete_case   9075      4385    156          382           41
+                 wong      complete_case   2270      2243     38           39            6
+primary_without_covid      complete_case   8693      4296    115            0            0
+              primary missing_indicators  21279      8218    429          927           94
+ cohort race_group  pairs  patients  bias  sd_between_patient  sd_within_patient  sd_total  loa_lower
+    loa_upper
+primary    Overall  21279      8218  1.36                1.52               2.80      3.19      -4.90
+    7.61
+primary      White  16689      6532  1.22                1.50               2.76      3.14      -4.94
+    7.38
+primary      Black   1892       741  2.04                1.41               2.66      3.01      -3.86
+    7.94
+primary   Hispanic    954       332  1.66                1.64               3.15      3.55      -5.30
+    8.62
+primary      Asian    639       231  1.71                1.65               3.19      3.59      -5.33
+    8.74
+primary      Other   1105       392  1.82                1.62               3.03      3.43      -4.91
+    8.55
+               cohort           analysis             model      scale           term  estimate  ci_lower
+    ci_upper  p_value                                            fit_warning  pairs  patients
+              primary      complete_case linear_regression     points    race: Asian     0.004    -0.317
+    0.324    0.981                                                          9075      4385
+              primary      complete_case linear_regression     points    race: Black     0.865     0.659
+    1.071    0.000                                                          9075      4385
+              primary      complete_case linear_regression     points race: Hispanic     0.238    -0.037
+    0.513    0.090                                                          9075      4385
+              primary      complete_case linear_regression     points    race: Other     0.399     0.137
+    0.662    0.003                                                          9075      4385
+              primary      complete_case       mixed_model     points    race: Asian     0.142    -0.263
+    0.547    0.492                                                          9075      4385
+              primary      complete_case       mixed_model     points    race: Black     0.849     0.602
+    1.097    0.000                                                          9075      4385
+              primary      complete_case       mixed_model     points race: Hispanic     0.226    -0.118
+    0.569    0.198                                                          9075      4385
+              primary      complete_case       mixed_model     points    race: Other     0.228    -0.103
+    0.560    0.177                                                          9075      4385
+              primary      complete_case               gee     points    race: Asian     0.140    -0.297
+    0.577    0.530                                                          9075      4385
+              primary      complete_case               gee     points    race: Black     0.851     0.597
+    1.105    0.000                                                          9075      4385
+              primary      complete_case               gee     points race: Hispanic     0.226    -0.157
+    0.609    0.248                                                          9075      4385
+              primary      complete_case               gee     points    race: Other     0.231    -0.085
+    0.547    0.151                                                          9075      4385
+              primary      complete_case      gee_logistic odds ratio    race: Asian     1.180     0.476
+    2.922    0.721                                                          9075      4385
+              primary      complete_case      gee_logistic odds ratio    race: Black     1.604     0.849
+    3.029    0.145                                                          9075      4385
+              primary      complete_case      gee_logistic odds ratio race: Hispanic     1.155     0.373
+    3.580    0.802                                                          9075      4385
+              primary      complete_case      gee_logistic odds ratio    race: Other     0.822     0.244
+    2.769    0.751                                                          9075      4385
+                 wong      complete_case linear_regression     points    race: Asian    -0.099    -0.682
+    0.485    0.740                                                          2270      2243
+                 wong      complete_case linear_regression     points    race: Black     0.782     0.438
+    1.126    0.000                                                          2270      2243
+                 wong      complete_case linear_regression     points race: Hispanic     0.782     0.258
+    1.306    0.003                                                          2270      2243
+                 wong      complete_case linear_regression     points    race: Other     0.097    -0.391
+    0.585    0.697                                                          2270      2243
+                 wong      complete_case       mixed_model     points    race: Asian    -0.099    -0.687
+    0.490    0.742 The MLE may be on the boundary of the parameter space.   2270      2243
+                 wong      complete_case       mixed_model     points    race: Black     0.782     0.438
+    1.126    0.000 The MLE may be on the boundary of the parameter space.   2270      2243
+                 wong      complete_case       mixed_model     points race: Hispanic     0.782     0.258
+    1.306    0.003 The MLE may be on the boundary of the parameter space.   2270      2243
+                 wong      complete_case       mixed_model     points    race: Other     0.097    -0.391
+    0.585    0.697 The MLE may be on the boundary of the parameter space.   2270      2243
+                 wong      complete_case               gee     points    race: Asian    -0.159    -7.366
+    7.048    0.966                                                          2270      2243
+                 wong      complete_case               gee     points    race: Black     0.786     0.414
+    1.157    0.000                                                          2270      2243
+                 wong      complete_case               gee     points race: Hispanic     0.782     0.378
+    1.186    0.000                                                          2270      2243
+                 wong      complete_case               gee     points    race: Other     0.098    -0.506
+    0.701    0.750                                                          2270      2243
+                 wong      complete_case      gee_logistic odds ratio    race: Asian     0.000     0.000
+    0.000    0.000                                                          2270      2243
+                 wong      complete_case      gee_logistic odds ratio    race: Black     2.688     1.094
+    6.606    0.031                                                          2270      2243
+                 wong      complete_case      gee_logistic odds ratio race: Hispanic     1.496     0.277
+    8.094    0.640                                                          2270      2243
+                 wong      complete_case      gee_logistic odds ratio    race: Other     0.933     0.109
+    7.963    0.949                                                          2270      2243
+primary_without_covid      complete_case linear_regression     points    race: Asian    -0.005    -0.325
+    0.315    0.975                                                          8693      4296
+primary_without_covid      complete_case linear_regression     points    race: Black     0.925     0.712
+    1.138    0.000                                                          8693      4296
+primary_without_covid      complete_case linear_regression     points race: Hispanic     0.098    -0.191
+    0.387    0.505                                                          8693      4296
+primary_without_covid      complete_case linear_regression     points    race: Other     0.374     0.096
+    0.652    0.008                                                          8693      4296
+primary_without_covid      complete_case       mixed_model     points    race: Asian     0.127    -0.283
+    0.536    0.544                                                          8693      4296
+primary_without_covid      complete_case       mixed_model     points    race: Black     0.888     0.633
+    1.143    0.000                                                          8693      4296
+primary_without_covid      complete_case       mixed_model     points race: Hispanic     0.190    -0.169
+    0.549    0.300                                                          8693      4296
+primary_without_covid      complete_case       mixed_model     points    race: Other     0.205    -0.134
+    0.544    0.236                                                          8693      4296
+primary_without_covid      complete_case               gee     points    race: Asian     0.125    -0.305
+    0.556    0.568                                                          8693      4296
+primary_without_covid      complete_case               gee     points    race: Black     0.890     0.627
+    1.152    0.000                                                          8693      4296
+primary_without_covid      complete_case               gee     points race: Hispanic     0.189    -0.209
+    0.586    0.352                                                          8693      4296
+primary_without_covid      complete_case               gee     points    race: Other     0.207    -0.121
+    0.536    0.216                                                          8693      4296
+primary_without_covid      complete_case      gee_logistic odds ratio    race: Asian     1.183     0.417
+    3.356    0.753                                                          8693      4296
+primary_without_covid      complete_case      gee_logistic odds ratio    race: Black     1.526     0.774
+    3.011    0.222                                                          8693      4296
+primary_without_covid      complete_case      gee_logistic odds ratio race: Hispanic     0.521     0.091
+    2.971    0.463                                                          8693      4296
+primary_without_covid      complete_case      gee_logistic odds ratio    race: Other     0.428     0.096
+    1.898    0.264                                                          8693      4296
+              primary missing_indicators linear_regression     points    race: Asian     0.425     0.176
+    0.674    0.001                                                         21279      8218
+              primary missing_indicators linear_regression     points    race: Black     0.671     0.518
+    0.823    0.000                                                         21279      8218
+              primary missing_indicators linear_regression     points race: Hispanic     0.255     0.049
+    0.461    0.015                                                         21279      8218
+              primary missing_indicators linear_regression     points    race: Other     0.374     0.181
+    0.567    0.000                                                         21279      8218
+              primary missing_indicators       mixed_model     points    race: Asian     0.454     0.125
+    0.784    0.007                                                         21279      8218
+              primary missing_indicators       mixed_model     points    race: Black     0.663     0.471
+    0.855    0.000                                                         21279      8218
+              primary missing_indicators       mixed_model     points race: Hispanic     0.281     0.010
+    0.552    0.042                                                         21279      8218
+              primary missing_indicators       mixed_model     points    race: Other     0.181    -0.074
+    0.436    0.165                                                         21279      8218
+              primary missing_indicators               gee     points    race: Asian     0.455     0.084
+    0.827    0.016                                                         21279      8218
+              primary missing_indicators               gee     points    race: Black     0.665     0.476
+    0.854    0.000                                                         21279      8218
+              primary missing_indicators               gee     points race: Hispanic     0.281    -0.005
+    0.566    0.054                                                         21279      8218
+              primary missing_indicators               gee     points    race: Other     0.187    -0.081
+    0.455    0.172                                                         21279      8218
+              primary missing_indicators      gee_logistic odds ratio    race: Asian     1.256     0.713
+    2.213    0.430                                                         21279      8218
+              primary missing_indicators      gee_logistic odds ratio    race: Black     0.950     0.631
+    1.432    0.807                                                         21279      8218
+              primary missing_indicators      gee_logistic odds ratio race: Hispanic     1.243     0.673
+    2.295    0.487                                                         21279      8218
+              primary missing_indicators      gee_logistic odds ratio    race: Other     1.002     0.521
+    1.929    0.995                                                         21279      8218
+p08 completed successfully.
+[SLURM] Finished at: Fri Nov 27 06:31:18 PM EST 2026
+p08 completed successfully (/blue/cai5720/omerkahveci/MIMIC/project_status/p08_success.txt).
+```
+
+*Log file: `logs/p08_53105929.out`.*
 
 ## Outputs
 
 **Repeated-measures Bland-Altman, by cohort and race**
 
-| cohort | race_group | pairs | patients | bias | sd_between_patient | sd_within_patient | sd_total | loa_lower | loa_upper |
-|---------------------|----------|-----|--------|-----|------------------|-----------------|--------|---------|---------|
+| cohort | race_​group | pairs | patients | bias | sd_​between_​patient | sd_​within_​patient | sd_​total | loa_​lower | loa_​upper |
+|---------------------|--------|------|--------|------|-------|-------|------|------|------|
 | primary | Overall | 21279 | 8218 | 1.359 | 1.521 | 2.805 | 3.191 | -4.895 | 7.613 |
 | primary | White | 16689 | 6532 | 1.22 | 1.5 | 2.761 | 3.142 | -4.938 | 7.379 |
 | primary | Black | 1892 | 741 | 2.039 | 1.41 | 2.66 | 3.011 | -3.862 | 7.941 |
@@ -377,110 +1406,110 @@ saturation_by_spo2.csv, saturation_by_spo2.png, run_settings.json
 | wong | Hispanic | 244 | 237 | 2.119 | 2.526 | 2.646 | 3.658 | -5.051 | 9.289 |
 | wong | Asian | 177 | 167 | 2.107 | 2.839 | 2.975 | 4.112 | -5.953 | 10.167 |
 | wong | Other | 274 | 265 | 1.584 | 0.0 | 4.773 | 4.773 | -7.77 | 10.938 |
-| primary_without_covid | Overall | 20352 | 8049 | 1.292 | 1.487 | 2.783 | 3.156 | -4.893 | 7.478 |
-| primary_without_covid | White | 16251 | 6448 | 1.184 | 1.49 | 2.746 | 3.124 | -4.938 | 7.306 |
-| primary_without_covid | Black | 1709 | 692 | 1.996 | 1.436 | 2.652 | 3.015 | -3.914 | 7.906 |
-| primary_without_covid | Hispanic | 835 | 315 | 1.434 | 1.13 | 3.323 | 3.51 | -5.447 | 8.314 |
-| primary_without_covid | Asian | 627 | 224 | 1.64 | 1.205 | 3.191 | 3.411 | -5.046 | 8.325 |
-| primary_without_covid | Other | 930 | 380 | 1.53 | 1.8 | 2.726 | 3.267 | -4.872 | 7.933 |
+| primary_​without_​covid | Overall | 20352 | 8049 | 1.292 | 1.487 | 2.783 | 3.156 | -4.893 | 7.478 |
+| primary_​without_​covid | White | 16251 | 6448 | 1.184 | 1.49 | 2.746 | 3.124 | -4.938 | 7.306 |
+| primary_​without_​covid | Black | 1709 | 692 | 1.996 | 1.436 | 2.652 | 3.015 | -3.914 | 7.906 |
+| primary_​without_​covid | Hispanic | 835 | 315 | 1.434 | 1.13 | 3.323 | 3.51 | -5.447 | 8.314 |
+| primary_​without_​covid | Asian | 627 | 224 | 1.64 | 1.205 | 3.191 | 3.411 | -5.046 | 8.325 |
+| primary_​without_​covid | Other | 930 | 380 | 1.53 | 1.8 | 2.726 | 3.267 | -4.872 | 7.933 |
 
 : Output of `src/p08_error_association.py`: `bland_altman.csv`.
 
 
 **Candidate covariates and missingness (included if <= 30%)**
 
-| covariate | evidence | missing_pct | included |
-|----------------------|----------------------------------|-----------|--------|
-| age_at_abg | Martins2024, Sato2025 | 0.0 | 1 |
+| covariate | evidence | missing_​pct | included |
+|----------------------|--------------------------------|-------|--------|
+| age_​at_​abg | Martins2024, Sato2025 | 0.0 | 1 |
 | female | Martins2024, Sato2025 | 0.0 | 1 |
 | bmi | Sato2025 | 7.12 | 1 |
-| heart_rate | Martins2024, Sato2025 | 14.72 | 1 |
-| respiratory_rate | Mettler2024, Martins2024, Sato2025 | 16.2 | 1 |
-| mean_arterial_pressure | Martins2024, Sato2025 | 20.33 | 1 |
+| heart_​rate | Martins2024, Sato2025 | 14.72 | 1 |
+| respiratory_​rate | Mettler2024, Martins2024, Sato2025 | 16.2 | 1 |
+| mean_​arterial_​pressure | Martins2024, Sato2025 | 20.33 | 1 |
 | temperature | Martins2024, Sato2025 | 29.63 | 1 |
 | fio2 | Gottlieb2022 | 13.3 | 1 |
 | hemoglobin | Mettler2024, Martins2024 | 1.74 | 1 |
 | creatinine | Mettler2024, Martins2024 | 1.58 | 1 |
 | lactate | Martins2024 | 45.57 | 0 |
 | albumin | Martins2024 | 75.03 | 0 |
-| bilirubin_total | narrative reviews | 54.25 | 0 |
+| bilirubin_​total | narrative reviews | 54.25 | 0 |
 | pco2 | Mettler2024 | 1.53 | 1 |
 | ph | Mettler2024 | 0.88 | 1 |
-| any_vasopressor | Sato2025 | 0.0 | 1 |
-| invasive_ventilation | Sato2025 | 0.0 | 1 |
-| covid_admission | Fawzy2022 | 0.0 | 1 |
+| any_​vasopressor | Sato2025 | 0.0 | 1 |
+| invasive_​ventilation | Sato2025 | 0.0 | 1 |
+| covid_​admission | Fawzy2022 | 0.0 | 1 |
 
 : Output of `src/p08_error_association.py`: `covariates.csv`.
 
 
 **Pairs and patients in each model fit**
 
-| cohort | analysis | pairs | patients | cases | covid_pairs | covid_cases |
-|---------------------|------------------|-----|--------|-----|-----------|-----------|
-| primary | complete_case | 9075 | 4385 | 156 | 382 | 41 |
-| wong | complete_case | 2270 | 2243 | 38 | 39 | 6 |
-| primary_without_covid | complete_case | 8693 | 4296 | 115 | 0 | 0 |
-| primary | missing_indicators | 21279 | 8218 | 429 | 927 | 94 |
+| cohort | analysis | pairs | patients | cases | covid_​pairs | covid_​cases |
+|---------------------|------------------|------|--------|------|------|------|
+| primary | complete_​case | 9075 | 4385 | 156 | 382 | 41 |
+| wong | complete_​case | 2270 | 2243 | 38 | 39 | 6 |
+| primary_​without_​covid | complete_​case | 8693 | 4296 | 115 | 0 | 0 |
+| primary | missing_​indicators | 21279 | 8218 | 429 | 927 | 94 |
 
 : Output of `src/p08_error_association.py`: `fit_sizes.csv`.
 
 
 **Mixed model, primary cohort: complete cases and missing-value flags**
 
-| analysis | term | estimate | ci_lower | ci_upper | p_value | pairs |
-|------------------|----------------------|--------|--------|--------|-------|-----|
-| complete_case | Intercept | 11.078 | 3.968 | 18.188 | 0.002 | 9075 |
-| complete_case | race: Asian | 0.142 | -0.263 | 0.547 | 0.492 | 9075 |
-| complete_case | race: Black | 0.849 | 0.602 | 1.097 | 0.0 | 9075 |
-| complete_case | race: Hispanic | 0.226 | -0.118 | 0.569 | 0.198 | 9075 |
-| complete_case | race: Other | 0.228 | -0.103 | 0.56 | 0.177 | 9075 |
-| complete_case | age_at_abg | -0.003 | -0.009 | 0.002 | 0.234 | 9075 |
-| complete_case | female | -0.148 | -0.295 | -0.0 | 0.05 | 9075 |
-| complete_case | bmi | 0.003 | -0.008 | 0.015 | 0.546 | 9075 |
-| complete_case | heart_rate | -0.008 | -0.012 | -0.004 | 0.0 | 9075 |
-| complete_case | respiratory_rate | -0.01 | -0.02 | 0.0 | 0.054 | 9075 |
-| complete_case | mean_arterial_pressure | 0.002 | -0.003 | 0.007 | 0.513 | 9075 |
-| complete_case | temperature | -0.308 | -0.392 | -0.225 | 0.0 | 9075 |
-| complete_case | fio2 | -0.014 | -0.017 | -0.011 | 0.0 | 9075 |
-| complete_case | hemoglobin | -0.045 | -0.083 | -0.007 | 0.019 | 9075 |
-| complete_case | creatinine | -0.069 | -0.12 | -0.017 | 0.009 | 9075 |
-| complete_case | pco2 | 0.019 | 0.011 | 0.027 | 0.0 | 9075 |
-| complete_case | ph | 0.425 | -0.499 | 1.349 | 0.367 | 9075 |
-| complete_case | any_vasopressor | 0.147 | 0.013 | 0.28 | 0.031 | 9075 |
-| complete_case | invasive_ventilation | -0.282 | -0.446 | -0.117 | 0.001 | 9075 |
-| complete_case | covid_admission | 0.848 | 0.392 | 1.304 | 0.0 | 9075 |
-| complete_case | sd_patient | 1.253 |  |  |  | 9075 |
-| complete_case | sd_residual | 2.434 |  |  |  | 9075 |
-| missing_indicators | Intercept | 7.419 | 2.225 | 12.612 | 0.005 | 21279 |
-| missing_indicators | race: Asian | 0.454 | 0.125 | 0.784 | 0.007 | 21279 |
-| missing_indicators | race: Black | 0.663 | 0.471 | 0.855 | 0.0 | 21279 |
-| missing_indicators | race: Hispanic | 0.281 | 0.01 | 0.552 | 0.042 | 21279 |
-| missing_indicators | race: Other | 0.181 | -0.074 | 0.436 | 0.165 | 21279 |
-| missing_indicators | age_at_abg | -0.006 | -0.01 | -0.002 | 0.006 | 21279 |
-| missing_indicators | female | -0.117 | -0.232 | -0.003 | 0.045 | 21279 |
-| missing_indicators | bmi | -0.006 | -0.015 | 0.003 | 0.215 | 21279 |
-| missing_indicators | heart_rate | -0.007 | -0.01 | -0.004 | 0.0 | 21279 |
-| missing_indicators | respiratory_rate | -0.009 | -0.017 | -0.002 | 0.019 | 21279 |
-| missing_indicators | mean_arterial_pressure | 0.002 | -0.002 | 0.006 | 0.291 | 21279 |
-| missing_indicators | temperature | -0.262 | -0.332 | -0.192 | 0.0 | 21279 |
-| missing_indicators | fio2 | -0.01 | -0.012 | -0.007 | 0.0 | 21279 |
-| missing_indicators | hemoglobin | -0.044 | -0.072 | -0.016 | 0.002 | 21279 |
-| missing_indicators | creatinine | -0.064 | -0.103 | -0.025 | 0.001 | 21279 |
-| missing_indicators | pco2 | 0.02 | 0.014 | 0.025 | 0.0 | 21279 |
-| missing_indicators | ph | 0.678 | 0.04 | 1.315 | 0.037 | 21279 |
-| missing_indicators | any_vasopressor | 0.078 | -0.023 | 0.179 | 0.132 | 21279 |
-| missing_indicators | invasive_ventilation | -0.157 | -0.28 | -0.034 | 0.012 | 21279 |
-| missing_indicators | covid_admission | 0.792 | 0.439 | 1.146 | 0.0 | 21279 |
-| missing_indicators | sd_patient | 1.345 |  |  |  | 21279 |
-| missing_indicators | sd_residual | 2.837 |  |  |  | 21279 |
+| analysis | term | estimate | ci_​lower | ci_​upper | p_​value | pairs |
+|------------------|----------------------|--------|------|------|------|------|
+| complete_​case | Intercept | 11.078 | 3.968 | 18.188 | 0.002 | 9075 |
+| complete_​case | race: Asian | 0.142 | -0.263 | 0.547 | 0.492 | 9075 |
+| complete_​case | race: Black | 0.849 | 0.602 | 1.097 | 0.0 | 9075 |
+| complete_​case | race: Hispanic | 0.226 | -0.118 | 0.569 | 0.198 | 9075 |
+| complete_​case | race: Other | 0.228 | -0.103 | 0.56 | 0.177 | 9075 |
+| complete_​case | age_​at_​abg | -0.003 | -0.009 | 0.002 | 0.234 | 9075 |
+| complete_​case | female | -0.148 | -0.295 | -0.0 | 0.05 | 9075 |
+| complete_​case | bmi | 0.003 | -0.008 | 0.015 | 0.546 | 9075 |
+| complete_​case | heart_​rate | -0.008 | -0.012 | -0.004 | 0.0 | 9075 |
+| complete_​case | respiratory_​rate | -0.01 | -0.02 | 0.0 | 0.054 | 9075 |
+| complete_​case | mean_​arterial_​pressure | 0.002 | -0.003 | 0.007 | 0.513 | 9075 |
+| complete_​case | temperature | -0.308 | -0.392 | -0.225 | 0.0 | 9075 |
+| complete_​case | fio2 | -0.014 | -0.017 | -0.011 | 0.0 | 9075 |
+| complete_​case | hemoglobin | -0.045 | -0.083 | -0.007 | 0.019 | 9075 |
+| complete_​case | creatinine | -0.069 | -0.12 | -0.017 | 0.009 | 9075 |
+| complete_​case | pco2 | 0.019 | 0.011 | 0.027 | 0.0 | 9075 |
+| complete_​case | ph | 0.425 | -0.499 | 1.349 | 0.367 | 9075 |
+| complete_​case | any_​vasopressor | 0.147 | 0.013 | 0.28 | 0.031 | 9075 |
+| complete_​case | invasive_​ventilation | -0.282 | -0.446 | -0.117 | 0.001 | 9075 |
+| complete_​case | covid_​admission | 0.848 | 0.392 | 1.304 | 0.0 | 9075 |
+| complete_​case | sd_​patient | 1.253 |  |  |  | 9075 |
+| complete_​case | sd_​residual | 2.434 |  |  |  | 9075 |
+| missing_​indicators | Intercept | 7.419 | 2.225 | 12.612 | 0.005 | 21279 |
+| missing_​indicators | race: Asian | 0.454 | 0.125 | 0.784 | 0.007 | 21279 |
+| missing_​indicators | race: Black | 0.663 | 0.471 | 0.855 | 0.0 | 21279 |
+| missing_​indicators | race: Hispanic | 0.281 | 0.01 | 0.552 | 0.042 | 21279 |
+| missing_​indicators | race: Other | 0.181 | -0.074 | 0.436 | 0.165 | 21279 |
+| missing_​indicators | age_​at_​abg | -0.006 | -0.01 | -0.002 | 0.006 | 21279 |
+| missing_​indicators | female | -0.117 | -0.232 | -0.003 | 0.045 | 21279 |
+| missing_​indicators | bmi | -0.006 | -0.015 | 0.003 | 0.215 | 21279 |
+| missing_​indicators | heart_​rate | -0.007 | -0.01 | -0.004 | 0.0 | 21279 |
+| missing_​indicators | respiratory_​rate | -0.009 | -0.017 | -0.002 | 0.019 | 21279 |
+| missing_​indicators | mean_​arterial_​pressure | 0.002 | -0.002 | 0.006 | 0.291 | 21279 |
+| missing_​indicators | temperature | -0.262 | -0.332 | -0.192 | 0.0 | 21279 |
+| missing_​indicators | fio2 | -0.01 | -0.012 | -0.007 | 0.0 | 21279 |
+| missing_​indicators | hemoglobin | -0.044 | -0.072 | -0.016 | 0.002 | 21279 |
+| missing_​indicators | creatinine | -0.064 | -0.103 | -0.025 | 0.001 | 21279 |
+| missing_​indicators | pco2 | 0.02 | 0.014 | 0.025 | 0.0 | 21279 |
+| missing_​indicators | ph | 0.678 | 0.04 | 1.315 | 0.037 | 21279 |
+| missing_​indicators | any_​vasopressor | 0.078 | -0.023 | 0.179 | 0.132 | 21279 |
+| missing_​indicators | invasive_​ventilation | -0.157 | -0.28 | -0.034 | 0.012 | 21279 |
+| missing_​indicators | covid_​admission | 0.792 | 0.439 | 1.146 | 0.0 | 21279 |
+| missing_​indicators | sd_​patient | 1.345 |  |  |  | 21279 |
+| missing_​indicators | sd_​residual | 2.837 |  |  |  | 21279 |
 
 : Output of `src/p08_error_association.py`: `coefficients.csv`.
 
 
 **Hidden hypoxemia rates by race**
 
-| cohort | race_group | pairs | cases | rate_pct | ci_lower_pct | ci_upper_pct |
-|-------|----------|-----|-----|--------|------------|------------|
+| cohort | race_​group | pairs | cases | rate_​pct | ci_​lower_​pct | ci_​upper_​pct |
+|-------|--------|------|------|------|------|------|
 | wong | Overall | 5919 | 131 | 2.213 | 1.868 | 2.62 |
 | wong | White | 4663 | 92 | 1.973 | 1.612 | 2.413 |
 | wong | Black | 561 | 19 | 3.387 | 2.179 | 5.229 |
@@ -499,8 +1528,8 @@ saturation_by_spo2.csv, saturation_by_spo2.png, run_settings.json
 
 **Residual spread by race (Brown-Forsythe)**
 
-| race_group | pairs | residual_sd | statistic | p_value |
-|-------------------|--------|-----------|---------|-------|
+| race_​group | pairs | residual_​sd | statistic | p_​value |
+|-------------------|--------|--------|---------|------|
 | White | 7.12e+03 | 2.17 |  |  |
 | Black | 785.0 | 2.437 |  |  |
 | Hispanic | 413.0 | 2.487 |  |  |
@@ -513,8 +1542,8 @@ saturation_by_spo2.csv, saturation_by_spo2.png, run_settings.json
 
 **Hidden hypoxemia by year group and COVID-19 admission**
 
-| anchor_year_group | covid_admission | pairs | patients | cases | rate_pct |
-|-----------------|---------------|-----|--------|-----|--------|
+| anchor_​year_​group | covid_​admission | pairs | patients | cases | rate_​pct |
+|-----------|---------|------|--------|------|------|
 | 2008 - 2010 | 0 | 7119 | 2870 | 116 | 1.63 |
 | 2008 - 2010 | 1 | 81 | 31 | 2 | 2.47 |
 | 2011 - 2013 | 0 | 5246 | 2073 | 81 | 1.54 |
@@ -603,46 +1632,239 @@ curves.png, calibration.png, run_settings.json
 
 ## Run log
 
-*No log for this step in the bundle.*
+```
+[SLURM] Account: cai5720; started at: Fri Nov 27 06:31:45 PM EST 2026
+Deleting /blue/cai5720/omerkahveci/MIMIC/curated_dataset/blood_gas_study/cleaned/variables/prediction
+Cohort: 25,332 of 26,009 primary pairs have SpO2 >= 88% (9,622 patients, 570 cases)
+random: prevalence
+random: spo2_only
+random: logistic
+random: logistic with race
+random: elastic_net
+random: elastic_net with race
+random: random_forest
+random: random_forest with race
+random: xgboost
+random: xgboost with race
+random: xgboost_sao2
+random: xgboost_sao2 with race
+temporal: prevalence
+temporal: spo2_only
+temporal: logistic
+temporal: logistic with race
+temporal: elastic_net
+temporal: elastic_net with race
+temporal: random_forest
+temporal: random_forest with race
+temporal: xgboost
+temporal: xgboost with race
+temporal: xgboost_sao2
+temporal: xgboost_sao2 with race
+   split         model  with_race  selected  development_auprc  auroc  auroc_ci_lower  auroc_ci_upper
+    auprc  auprc_ci_lower  auprc_ci_upper  brier  calibration_slope  sensitivity  specificity   ppv
+    true_positives  false_positives  false_negatives  true_negatives
+  random    prevalence      False     False              0.023  0.500           0.500           0.500
+    0.020           0.015           0.026  0.020                NaN        1.000        0.000 0.020
+    78             3745                0               0
+  random     spo2_only      False     False              0.154  0.873           0.829           0.914
+    0.218           0.140           0.316  0.017              1.278        0.885        0.673 0.053
+    69             1226                9            2519
+  random      logistic      False     False              0.256  0.907           0.875           0.936
+    0.298           0.197           0.418  0.017              1.021        0.872        0.783 0.077
+    68              813               10            2932
+  random      logistic       True     False              0.244  0.908           0.875           0.936
+    0.286           0.183           0.396  0.017              1.029        0.859        0.777 0.074
+    67              837               11            2908
+  random   elastic_net      False     False              0.261  0.910           0.882           0.939
+    0.300           0.196           0.418  0.017              1.225        0.859        0.794 0.080
+    67              772               11            2973
+  random   elastic_net       True     False              0.257  0.911           0.879           0.939
+    0.298           0.196           0.426  0.017              1.231        0.859        0.796 0.081
+    67              765               11            2980
+  random random_forest      False     False              0.282  0.909           0.879           0.938
+    0.308           0.206           0.434  0.017              1.401        0.846        0.794 0.079
+    66              773               12            2972
+  random random_forest       True     False              0.281  0.912           0.883           0.940
+    0.299           0.195           0.414  0.017              1.270        0.846        0.803 0.082
+    66              738               12            3007
+  random       xgboost      False     False              0.264  0.910           0.877           0.938
+    0.298           0.177           0.435  0.017              1.095        0.859        0.786 0.077
+    67              800               11            2945
+  random       xgboost       True     False              0.264  0.906           0.871           0.936
+    0.291           0.181           0.444  0.017              1.080        0.859        0.785 0.077
+    67              804               11            2941
+  random  xgboost_sao2      False      True              0.286  0.899           0.854           0.934
+    0.310           0.191           0.453  0.017              0.599        0.885        0.734 0.065
+    69              998                9            2747
+  random  xgboost_sao2       True     False              0.280  0.901           0.860           0.934
+    0.320           0.189           0.454  0.017              0.608        0.885        0.736 0.065
+    69              988                9            2757
+temporal    prevalence      False     False              0.017  0.500           0.500           0.500
+    0.050           0.031           0.071  0.048                NaN        1.000        0.000 0.050
+    196             3743                0               0
+temporal     spo2_only      False     False              0.132  0.826           0.774           0.861
+    0.260           0.176           0.339  0.043              1.079        0.852        0.609 0.102
+    167             1463               29            2280
+temporal      logistic      False     False              0.184  0.879           0.845           0.904
+    0.375           0.256           0.471  0.038              0.987        0.903        0.577 0.100
+    177             1585               19            2158
+temporal      logistic       True     False              0.182  0.877           0.843           0.900
+    0.375           0.256           0.479  0.038              0.978        0.908        0.576 0.101
+    178             1586               18            2157
+temporal   elastic_net      False     False              0.200  0.874           0.829           0.900
+    0.387           0.256           0.487  0.041              1.336        0.908        0.557 0.097
+    178             1659               18            2084
+temporal   elastic_net       True     False              0.200  0.874           0.832           0.899
+    0.387           0.261           0.481  0.041              1.336        0.908        0.557 0.097
+    178             1659               18            2084
+temporal random_forest      False     False              0.203  0.875           0.825           0.900
+    0.411           0.276           0.510  0.039              1.145        0.878        0.689 0.129
+    172             1164               24            2579
+temporal random_forest       True     False              0.204  0.873           0.823           0.900
+    0.402           0.269           0.502  0.039              1.120        0.883        0.681 0.126
+    173             1195               23            2548
+temporal       xgboost      False     False              0.193  0.872           0.833           0.893
+    0.385           0.264           0.474  0.038              0.944        0.893        0.675 0.126
+    175             1217               21            2526
+temporal       xgboost       True     False              0.193  0.869           0.823           0.895
+    0.381           0.258           0.472  0.038              0.922        0.872        0.681 0.125
+    171             1195               25            2548
+temporal  xgboost_sao2      False     False              0.195  0.865           0.819           0.892
+    0.390           0.281           0.477  0.038              0.525        0.923        0.542 0.096
+    181             1714               15            2029
+temporal  xgboost_sao2       True     False              0.200  0.863           0.818           0.890
+    0.388           0.268           0.477  0.038              0.521        0.908        0.567 0.099
+    178             1622               18            2121
+        model  with_race    group  cases  auroc  auprc  sensitivity   ppv
+   prevalence      False  Overall    492  0.493  0.023        1.000 0.023
+   prevalence      False    White    238  0.497  0.017        1.000 0.017
+   prevalence      False    Black     43  0.460  0.025        1.000 0.027
+   prevalence      False Hispanic     27  0.439  0.031        1.000 0.033
+   prevalence      False    Asian     11  0.396  0.018        1.000 0.020
+   prevalence      False    Other     42  0.767  0.110        1.000 0.044
+   prevalence      False  Unknown    131  0.426  0.030        1.000 0.034
+    spo2_only      False  Overall    492  0.799  0.154        0.807 0.050
+    spo2_only      False    White    238  0.784  0.120        0.794 0.038
+    spo2_only      False    Black     43  0.851  0.272        0.814 0.072
+    spo2_only      False Hispanic     27  0.831  0.338        0.815 0.085
+    spo2_only      False    Asian     11  0.530  0.072        0.273 0.017
+    spo2_only      False    Other     42  0.788  0.203        0.833 0.093
+    spo2_only      False  Unknown    131  0.824  0.207        0.863 0.071
+     logistic      False  Overall    492  0.870  0.256        0.801 0.081
+     logistic      False    White    238  0.852  0.191        0.727 0.062
+     logistic      False    Black     43  0.881  0.289        0.860 0.096
+     logistic      False Hispanic     27  0.883  0.306        0.815 0.122
+     logistic      False    Asian     11  0.667  0.108        0.545 0.051
+     logistic      False    Other     42  0.891  0.436        0.881 0.135
+     logistic      False  Unknown    131  0.898  0.347        0.908 0.107
+     logistic       True  Overall    492  0.867  0.244        0.801 0.079
+     logistic       True    White    238  0.852  0.191        0.731 0.065
+     logistic       True    Black     43  0.880  0.275        0.860 0.085
+     logistic       True Hispanic     27  0.877  0.269        0.815 0.092
+     logistic       True    Asian     11  0.638  0.073        0.455 0.045
+     logistic       True    Other     42  0.869  0.335        0.881 0.121
+     logistic       True  Unknown    131  0.897  0.338        0.908 0.101
+  elastic_net      False  Overall    492  0.873  0.261        0.801 0.081
+  elastic_net      False    White    238  0.855  0.189        0.731 0.063
+  elastic_net      False    Black     43  0.886  0.293        0.860 0.097
+  elastic_net      False Hispanic     27  0.886  0.316        0.815 0.126
+  elastic_net      False    Asian     11  0.690  0.090        0.545 0.059
+  elastic_net      False    Other     42  0.885  0.405        0.857 0.130
+  elastic_net      False  Unknown    131  0.905  0.359        0.908 0.105
+  elastic_net       True  Overall    492  0.873  0.257        0.801 0.081
+  elastic_net       True    White    238  0.855  0.189        0.731 0.064
+  elastic_net       True    Black     43  0.885  0.290        0.837 0.095
+  elastic_net       True Hispanic     27  0.884  0.300        0.815 0.116
+  elastic_net       True    Asian     11  0.692  0.092        0.545 0.061
+  elastic_net       True    Other     42  0.876  0.366        0.881 0.122
+  elastic_net       True  Unknown    131  0.903  0.354        0.908 0.104
+random_forest      False  Overall    492  0.879  0.282        0.801 0.083
+random_forest      False    White    238  0.861  0.209        0.739 0.065
+random_forest      False    Black     43  0.867  0.269        0.814 0.085
+random_forest      False Hispanic     27  0.899  0.399        0.815 0.126
+random_forest      False    Asian     11  0.836  0.108        0.727 0.070
+random_forest      False    Other     42  0.879  0.425        0.833 0.136
+random_forest      False  Unknown    131  0.907  0.383        0.901 0.109
+random_forest       True  Overall    492  0.880  0.281        0.801 0.086
+random_forest       True    White    238  0.861  0.208        0.739 0.069
+random_forest       True    Black     43  0.868  0.265        0.837 0.088
+random_forest       True Hispanic     27  0.897  0.379        0.778 0.121
+random_forest       True    Asian     11  0.827  0.099        0.636 0.063
+random_forest       True    Other     42  0.874  0.410        0.833 0.137
+random_forest       True  Unknown    131  0.910  0.390        0.908 0.114
+      xgboost      False  Overall    492  0.879  0.264        0.801 0.084
+      xgboost      False    White    238  0.862  0.208        0.739 0.064
+      xgboost      False    Black     43  0.874  0.235        0.791 0.087
+      xgboost      False Hispanic     27  0.901  0.329        0.852 0.133
+      xgboost      False    Asian     11  0.800  0.097        0.636 0.059
+      xgboost      False    Other     42  0.869  0.365        0.857 0.142
+      xgboost      False  Unknown    131  0.910  0.362        0.901 0.114
+      xgboost       True  Overall    492  0.880  0.264        0.801 0.083
+      xgboost       True    White    238  0.864  0.206        0.739 0.064
+      xgboost       True    Black     43  0.874  0.222        0.814 0.089
+      xgboost       True Hispanic     27  0.902  0.328        0.852 0.126
+      xgboost       True    Asian     11  0.798  0.117        0.636 0.058
+      xgboost       True    Other     42  0.867  0.407        0.857 0.134
+      xgboost       True  Unknown    131  0.908  0.362        0.893 0.113
+ xgboost_sao2      False  Overall    492  0.851  0.286        0.801 0.067
+ xgboost_sao2      False    White    238  0.830  0.205        0.744 0.051
+ xgboost_sao2      False    Black     43  0.873  0.326        0.837 0.084
+ xgboost_sao2      False Hispanic     27  0.849  0.444        0.815 0.101
+ xgboost_sao2      False    Asian     11  0.570  0.081        0.455 0.037
+ xgboost_sao2      False    Other     42  0.860  0.422        0.857 0.108
+ xgboost_sao2      False  Unknown    131  0.893  0.379        0.901 0.089
+ xgboost_sao2       True  Overall    492  0.848  0.280        0.801 0.066
+ xgboost_sao2       True    White    238  0.827  0.207        0.739 0.051
+ xgboost_sao2       True    Black     43  0.866  0.312        0.860 0.081
+ xgboost_sao2       True Hispanic     27  0.848  0.428        0.815 0.096
+ xgboost_sao2       True    Asian     11  0.577  0.074        0.364 0.029
+ xgboost_sao2       True    Other     42  0.853  0.400        0.881 0.108
+ xgboost_sao2       True  Unknown    131  0.892  0.372        0.901 0.089
+p09 completed successfully.
+[SLURM] Finished at: Fri Nov 27 06:50:14 PM EST 2026
+p09 completed successfully (/blue/cai5720/omerkahveci/MIMIC/project_status/p09_success.txt).
+```
+
+*Log file: `logs/p09_53105930.out`.*
 
 ## Outputs
 
 **Predictors and missingness**
 
-| predictor | missing_pct |
-|-------------------------|-----------|
+| predictor | missing_​pct |
+|-------------------------|-------|
 | spo2 | 0.0 |
-| prev_sao2 | 18.52 |
-| prev_error | 26.2 |
-| prev_hidden_hypoxemia | 26.2 |
-| age_at_abg | 0.0 |
+| prev_​sao2 | 18.52 |
+| prev_​error | 26.2 |
+| prev_​hidden_​hypoxemia | 26.2 |
+| age_​at_​abg | 0.0 |
 | female | 0.0 |
-| heart_rate | 14.8 |
-| respiratory_rate | 16.31 |
-| mean_arterial_pressure | 20.55 |
+| heart_​rate | 14.8 |
+| respiratory_​rate | 16.31 |
+| mean_​arterial_​pressure | 20.55 |
 | temperature | 29.8 |
 | fio2 | 12.87 |
 | weight | 0.02 |
 | height | 5.31 |
-| prev_pco2 | 2.36 |
-| prev_po2 | 2.36 |
-| prev_ph | 2.24 |
-| prev_lactate | 58.49 |
-| prev_hemoglobin_blood_gas | 18.48 |
+| prev_​pco2 | 2.36 |
+| prev_​po2 | 2.36 |
+| prev_​ph | 2.24 |
+| prev_​lactate | 58.49 |
+| prev_​hemoglobin_​blood_​gas | 18.48 |
 | hemoglobin | 1.69 |
-| prev_carboxyhemoglobin | 95.62 |
-| prev_methemoglobin | 96.49 |
+| prev_​carboxyhemoglobin | 95.62 |
+| prev_​methemoglobin | 96.49 |
 | creatinine | 1.7 |
 | albumin | 74.39 |
-| bilirubin_total | 52.63 |
+| bilirubin_​total | 52.63 |
 | norepinephrine | 0.0 |
 | epinephrine | 0.0 |
 | phenylephrine | 0.0 |
 | vasopressin | 0.0 |
 | dopamine | 0.0 |
-| any_vasopressor | 0.0 |
-| invasive_ventilation | 0.0 |
-| noninvasive_ventilation | 0.0 |
+| any_​vasopressor | 0.0 |
+| invasive_​ventilation | 0.0 |
+| noninvasive_​ventilation | 0.0 |
 | bmi | 6.75 |
 
 : Output of `src/p09_hidden_hypoxemia_prediction.py`: `predictors.csv`.
@@ -650,108 +1872,108 @@ curves.png, calibration.png, run_settings.json
 
 **Cross-validated tuning on development data**
 
-| split | model | with_race | params | cv_auprc_mean | cv_auprc_sd | cv_auroc | chosen |
-|--------|-------------|---------|------------------------------------------------|-------------|-----------|--------|------|
+| split | model | with_​race | params | cv_​auprc_​mean | cv_​auprc_​sd | cv_​auroc | chosen |
+|--------|-------------|------|--------------------------------|------|------|------|------|
 | random | prevalence | False | {} | 0.023 | 0.001 | 0.493 | True |
-| random | spo2_only | False | {} | 0.148 | 0.021 | 0.799 | True |
+| random | spo2_​only | False | {} | 0.148 | 0.021 | 0.799 | True |
 | random | logistic | False | {} | 0.27 | 0.056 | 0.87 | True |
 | random | logistic | True | {} | 0.255 | 0.038 | 0.867 | True |
-| random | elastic_net | False | {'C': 0.01, 'l1_ratio': 0.2} | 0.275 | 0.04 | 0.873 | True |
-| random | elastic_net | False | {'C': 0.01, 'l1_ratio': 0.8} | 0.264 | 0.033 | 0.856 | False |
-| random | elastic_net | False | {'C': 0.1, 'l1_ratio': 0.2} | 0.272 | 0.053 | 0.871 | False |
-| random | elastic_net | False | {'C': 0.1, 'l1_ratio': 0.8} | 0.272 | 0.049 | 0.873 | False |
-| random | elastic_net | False | {'C': 1.0, 'l1_ratio': 0.2} | 0.27 | 0.055 | 0.87 | False |
-| random | elastic_net | False | {'C': 1.0, 'l1_ratio': 0.8} | 0.27 | 0.055 | 0.87 | False |
-| random | elastic_net | True | {'C': 0.01, 'l1_ratio': 0.2} | 0.271 | 0.037 | 0.873 | True |
-| random | elastic_net | True | {'C': 0.01, 'l1_ratio': 0.8} | 0.264 | 0.033 | 0.856 | False |
-| random | elastic_net | True | {'C': 0.1, 'l1_ratio': 0.2} | 0.26 | 0.039 | 0.869 | False |
-| random | elastic_net | True | {'C': 0.1, 'l1_ratio': 0.8} | 0.265 | 0.042 | 0.871 | False |
-| random | elastic_net | True | {'C': 1.0, 'l1_ratio': 0.2} | 0.256 | 0.04 | 0.867 | False |
-| random | elastic_net | True | {'C': 1.0, 'l1_ratio': 0.8} | 0.257 | 0.04 | 0.868 | False |
-| random | random_forest | False | {'min_samples_leaf': 5, 'max_features': 'sqrt'} | 0.285 | 0.04 | 0.872 | False |
-| random | random_forest | False | {'min_samples_leaf': 5, 'max_features': 0.3} | 0.28 | 0.039 | 0.871 | False |
-| random | random_forest | False | {'min_samples_leaf': 20, 'max_features': 'sqrt'} | 0.291 | 0.04 | 0.879 | True |
-| random | random_forest | False | {'min_samples_leaf': 20, 'max_features': 0.3} | 0.289 | 0.037 | 0.878 | False |
-| random | random_forest | False | {'min_samples_leaf': 50, 'max_features': 'sqrt'} | 0.282 | 0.038 | 0.882 | False |
-| random | random_forest | False | {'min_samples_leaf': 50, 'max_features': 0.3} | 0.289 | 0.038 | 0.881 | False |
-| random | random_forest | True | {'min_samples_leaf': 5, 'max_features': 'sqrt'} | 0.284 | 0.042 | 0.873 | False |
-| random | random_forest | True | {'min_samples_leaf': 5, 'max_features': 0.3} | 0.28 | 0.038 | 0.872 | False |
-| random | random_forest | True | {'min_samples_leaf': 20, 'max_features': 'sqrt'} | 0.288 | 0.04 | 0.88 | False |
-| random | random_forest | True | {'min_samples_leaf': 20, 'max_features': 0.3} | 0.289 | 0.041 | 0.88 | True |
-| random | random_forest | True | {'min_samples_leaf': 50, 'max_features': 'sqrt'} | 0.286 | 0.038 | 0.882 | False |
-| random | random_forest | True | {'min_samples_leaf': 50, 'max_features': 0.3} | 0.288 | 0.04 | 0.88 | False |
-| random | xgboost | False | {'max_depth': 3, 'learning_rate': 0.03} | 0.27 | 0.047 | 0.879 | True |
-| random | xgboost | False | {'max_depth': 3, 'learning_rate': 0.1} | 0.237 | 0.044 | 0.86 | False |
-| random | xgboost | False | {'max_depth': 5, 'learning_rate': 0.03} | 0.252 | 0.043 | 0.874 | False |
-| random | xgboost | False | {'max_depth': 5, 'learning_rate': 0.1} | 0.206 | 0.048 | 0.847 | False |
-| random | xgboost | True | {'max_depth': 3, 'learning_rate': 0.03} | 0.272 | 0.046 | 0.88 | True |
-| random | xgboost | True | {'max_depth': 3, 'learning_rate': 0.1} | 0.22 | 0.042 | 0.859 | False |
-| random | xgboost | True | {'max_depth': 5, 'learning_rate': 0.03} | 0.247 | 0.045 | 0.871 | False |
-| random | xgboost | True | {'max_depth': 5, 'learning_rate': 0.1} | 0.197 | 0.04 | 0.836 | False |
-| random | xgboost_sao2 | False | {'max_depth': 3, 'learning_rate': 0.03} | 0.287 | 0.038 | 0.851 | False |
-| random | xgboost_sao2 | False | {'max_depth': 3, 'learning_rate': 0.1} | 0.279 | 0.033 | 0.847 | False |
-| random | xgboost_sao2 | False | {'max_depth': 5, 'learning_rate': 0.03} | 0.296 | 0.037 | 0.851 | True |
-| random | xgboost_sao2 | False | {'max_depth': 5, 'learning_rate': 0.1} | 0.261 | 0.036 | 0.841 | False |
-| random | xgboost_sao2 | True | {'max_depth': 3, 'learning_rate': 0.03} | 0.285 | 0.034 | 0.85 | False |
-| random | xgboost_sao2 | True | {'max_depth': 3, 'learning_rate': 0.1} | 0.282 | 0.04 | 0.848 | False |
-| random | xgboost_sao2 | True | {'max_depth': 5, 'learning_rate': 0.03} | 0.29 | 0.035 | 0.848 | True |
-| random | xgboost_sao2 | True | {'max_depth': 5, 'learning_rate': 0.1} | 0.262 | 0.04 | 0.845 | False |
+| random | elastic_​net | False | {'C': 0.01, 'l1_​ratio': 0.2} | 0.275 | 0.04 | 0.873 | True |
+| random | elastic_​net | False | {'C': 0.01, 'l1_​ratio': 0.8} | 0.264 | 0.033 | 0.856 | False |
+| random | elastic_​net | False | {'C': 0.1, 'l1_​ratio': 0.2} | 0.272 | 0.053 | 0.871 | False |
+| random | elastic_​net | False | {'C': 0.1, 'l1_​ratio': 0.8} | 0.272 | 0.049 | 0.873 | False |
+| random | elastic_​net | False | {'C': 1.0, 'l1_​ratio': 0.2} | 0.27 | 0.055 | 0.87 | False |
+| random | elastic_​net | False | {'C': 1.0, 'l1_​ratio': 0.8} | 0.27 | 0.055 | 0.87 | False |
+| random | elastic_​net | True | {'C': 0.01, 'l1_​ratio': 0.2} | 0.271 | 0.037 | 0.873 | True |
+| random | elastic_​net | True | {'C': 0.01, 'l1_​ratio': 0.8} | 0.264 | 0.033 | 0.856 | False |
+| random | elastic_​net | True | {'C': 0.1, 'l1_​ratio': 0.2} | 0.26 | 0.039 | 0.869 | False |
+| random | elastic_​net | True | {'C': 0.1, 'l1_​ratio': 0.8} | 0.265 | 0.042 | 0.871 | False |
+| random | elastic_​net | True | {'C': 1.0, 'l1_​ratio': 0.2} | 0.256 | 0.04 | 0.867 | False |
+| random | elastic_​net | True | {'C': 1.0, 'l1_​ratio': 0.8} | 0.257 | 0.04 | 0.868 | False |
+| random | random_​forest | False | {'min_​samples_​leaf': 5, 'max_​features': 'sqrt'} | 0.285 | 0.04 | 0.872 | False |
+| random | random_​forest | False | {'min_​samples_​leaf': 5, 'max_​features': 0.3} | 0.28 | 0.039 | 0.871 | False |
+| random | random_​forest | False | {'min_​samples_​leaf': 20, 'max_​features': 'sqrt'} | 0.291 | 0.04 | 0.879 | True |
+| random | random_​forest | False | {'min_​samples_​leaf': 20, 'max_​features': 0.3} | 0.289 | 0.037 | 0.878 | False |
+| random | random_​forest | False | {'min_​samples_​leaf': 50, 'max_​features': 'sqrt'} | 0.282 | 0.038 | 0.882 | False |
+| random | random_​forest | False | {'min_​samples_​leaf': 50, 'max_​features': 0.3} | 0.289 | 0.038 | 0.881 | False |
+| random | random_​forest | True | {'min_​samples_​leaf': 5, 'max_​features': 'sqrt'} | 0.284 | 0.042 | 0.873 | False |
+| random | random_​forest | True | {'min_​samples_​leaf': 5, 'max_​features': 0.3} | 0.28 | 0.038 | 0.872 | False |
+| random | random_​forest | True | {'min_​samples_​leaf': 20, 'max_​features': 'sqrt'} | 0.288 | 0.04 | 0.88 | False |
+| random | random_​forest | True | {'min_​samples_​leaf': 20, 'max_​features': 0.3} | 0.289 | 0.041 | 0.88 | True |
+| random | random_​forest | True | {'min_​samples_​leaf': 50, 'max_​features': 'sqrt'} | 0.286 | 0.038 | 0.882 | False |
+| random | random_​forest | True | {'min_​samples_​leaf': 50, 'max_​features': 0.3} | 0.288 | 0.04 | 0.88 | False |
+| random | xgboost | False | {'max_​depth': 3, 'learning_​rate': 0.03} | 0.27 | 0.047 | 0.879 | True |
+| random | xgboost | False | {'max_​depth': 3, 'learning_​rate': 0.1} | 0.237 | 0.044 | 0.86 | False |
+| random | xgboost | False | {'max_​depth': 5, 'learning_​rate': 0.03} | 0.252 | 0.043 | 0.874 | False |
+| random | xgboost | False | {'max_​depth': 5, 'learning_​rate': 0.1} | 0.206 | 0.048 | 0.847 | False |
+| random | xgboost | True | {'max_​depth': 3, 'learning_​rate': 0.03} | 0.272 | 0.046 | 0.88 | True |
+| random | xgboost | True | {'max_​depth': 3, 'learning_​rate': 0.1} | 0.22 | 0.042 | 0.859 | False |
+| random | xgboost | True | {'max_​depth': 5, 'learning_​rate': 0.03} | 0.247 | 0.045 | 0.871 | False |
+| random | xgboost | True | {'max_​depth': 5, 'learning_​rate': 0.1} | 0.197 | 0.04 | 0.836 | False |
+| random | xgboost_​sao2 | False | {'max_​depth': 3, 'learning_​rate': 0.03} | 0.287 | 0.038 | 0.851 | False |
+| random | xgboost_​sao2 | False | {'max_​depth': 3, 'learning_​rate': 0.1} | 0.279 | 0.033 | 0.847 | False |
+| random | xgboost_​sao2 | False | {'max_​depth': 5, 'learning_​rate': 0.03} | 0.296 | 0.037 | 0.851 | True |
+| random | xgboost_​sao2 | False | {'max_​depth': 5, 'learning_​rate': 0.1} | 0.261 | 0.036 | 0.841 | False |
+| random | xgboost_​sao2 | True | {'max_​depth': 3, 'learning_​rate': 0.03} | 0.285 | 0.034 | 0.85 | False |
+| random | xgboost_​sao2 | True | {'max_​depth': 3, 'learning_​rate': 0.1} | 0.282 | 0.04 | 0.848 | False |
+| random | xgboost_​sao2 | True | {'max_​depth': 5, 'learning_​rate': 0.03} | 0.29 | 0.035 | 0.848 | True |
+| random | xgboost_​sao2 | True | {'max_​depth': 5, 'learning_​rate': 0.1} | 0.262 | 0.04 | 0.845 | False |
 | temporal | prevalence | False | {} | 0.017 | 0.001 | 0.491 | True |
-| temporal | spo2_only | False | {} | 0.133 | 0.036 | 0.797 | True |
+| temporal | spo2_​only | False | {} | 0.133 | 0.036 | 0.797 | True |
 | temporal | logistic | False | {} | 0.195 | 0.047 | 0.859 | True |
 | temporal | logistic | True | {} | 0.191 | 0.045 | 0.857 | True |
-| temporal | elastic_net | False | {'C': 0.01, 'l1_ratio': 0.2} | 0.201 | 0.052 | 0.866 | False |
-| temporal | elastic_net | False | {'C': 0.01, 'l1_ratio': 0.8} | 0.21 | 0.067 | 0.837 | True |
-| temporal | elastic_net | False | {'C': 0.1, 'l1_ratio': 0.2} | 0.196 | 0.045 | 0.861 | False |
-| temporal | elastic_net | False | {'C': 0.1, 'l1_ratio': 0.8} | 0.197 | 0.045 | 0.863 | False |
-| temporal | elastic_net | False | {'C': 1.0, 'l1_ratio': 0.2} | 0.195 | 0.047 | 0.859 | False |
-| temporal | elastic_net | False | {'C': 1.0, 'l1_ratio': 0.8} | 0.195 | 0.047 | 0.86 | False |
-| temporal | elastic_net | True | {'C': 0.01, 'l1_ratio': 0.2} | 0.201 | 0.051 | 0.866 | False |
-| temporal | elastic_net | True | {'C': 0.01, 'l1_ratio': 0.8} | 0.21 | 0.067 | 0.837 | True |
-| temporal | elastic_net | True | {'C': 0.1, 'l1_ratio': 0.2} | 0.193 | 0.044 | 0.86 | False |
-| temporal | elastic_net | True | {'C': 0.1, 'l1_ratio': 0.8} | 0.196 | 0.044 | 0.862 | False |
-| temporal | elastic_net | True | {'C': 1.0, 'l1_ratio': 0.2} | 0.191 | 0.044 | 0.857 | False |
-| temporal | elastic_net | True | {'C': 1.0, 'l1_ratio': 0.8} | 0.192 | 0.044 | 0.858 | False |
+| temporal | elastic_​net | False | {'C': 0.01, 'l1_​ratio': 0.2} | 0.201 | 0.052 | 0.866 | False |
+| temporal | elastic_​net | False | {'C': 0.01, 'l1_​ratio': 0.8} | 0.21 | 0.067 | 0.837 | True |
+| temporal | elastic_​net | False | {'C': 0.1, 'l1_​ratio': 0.2} | 0.196 | 0.045 | 0.861 | False |
+| temporal | elastic_​net | False | {'C': 0.1, 'l1_​ratio': 0.8} | 0.197 | 0.045 | 0.863 | False |
+| temporal | elastic_​net | False | {'C': 1.0, 'l1_​ratio': 0.2} | 0.195 | 0.047 | 0.859 | False |
+| temporal | elastic_​net | False | {'C': 1.0, 'l1_​ratio': 0.8} | 0.195 | 0.047 | 0.86 | False |
+| temporal | elastic_​net | True | {'C': 0.01, 'l1_​ratio': 0.2} | 0.201 | 0.051 | 0.866 | False |
+| temporal | elastic_​net | True | {'C': 0.01, 'l1_​ratio': 0.8} | 0.21 | 0.067 | 0.837 | True |
+| temporal | elastic_​net | True | {'C': 0.1, 'l1_​ratio': 0.2} | 0.193 | 0.044 | 0.86 | False |
+| temporal | elastic_​net | True | {'C': 0.1, 'l1_​ratio': 0.8} | 0.196 | 0.044 | 0.862 | False |
+| temporal | elastic_​net | True | {'C': 1.0, 'l1_​ratio': 0.2} | 0.191 | 0.044 | 0.857 | False |
+| temporal | elastic_​net | True | {'C': 1.0, 'l1_​ratio': 0.8} | 0.192 | 0.044 | 0.858 | False |
 
 : Output of `src/p09_hidden_hypoxemia_prediction.py`: `tuning.csv`. First 60 of 88 rows.
 
 
 **Test-set metrics, random split, overall**
 
-| model | with_race | auroc | auprc | brier | calibration_slope | sensitivity | specificity | ppv | selected |
-|-------------|---------|-----|-----|-----|-----------------|-----------|-----------|-----|--------|
+| model | with_​race | auroc | auprc | brier | calibration_​slope | sensitivity | specificity | ppv | selected |
+|-------------|------|------|------|------|-----------|-----------|-----------|------|--------|
 | prevalence | False | 0.5 | 0.02 | 0.02 |  | 1.0 | 0.0 | 0.02 | False |
-| spo2_only | False | 0.873 | 0.218 | 0.017 | 1.278 | 0.885 | 0.673 | 0.053 | False |
+| spo2_​only | False | 0.873 | 0.218 | 0.017 | 1.278 | 0.885 | 0.673 | 0.053 | False |
 | logistic | False | 0.907 | 0.298 | 0.017 | 1.021 | 0.872 | 0.783 | 0.077 | False |
 | logistic | True | 0.908 | 0.286 | 0.017 | 1.029 | 0.859 | 0.777 | 0.074 | False |
-| elastic_net | False | 0.91 | 0.3 | 0.017 | 1.225 | 0.859 | 0.794 | 0.08 | False |
-| elastic_net | True | 0.911 | 0.298 | 0.017 | 1.231 | 0.859 | 0.796 | 0.081 | False |
-| random_forest | False | 0.909 | 0.308 | 0.017 | 1.401 | 0.846 | 0.794 | 0.079 | False |
-| random_forest | True | 0.912 | 0.299 | 0.017 | 1.27 | 0.846 | 0.803 | 0.082 | False |
+| elastic_​net | False | 0.91 | 0.3 | 0.017 | 1.225 | 0.859 | 0.794 | 0.08 | False |
+| elastic_​net | True | 0.911 | 0.298 | 0.017 | 1.231 | 0.859 | 0.796 | 0.081 | False |
+| random_​forest | False | 0.909 | 0.308 | 0.017 | 1.401 | 0.846 | 0.794 | 0.079 | False |
+| random_​forest | True | 0.912 | 0.299 | 0.017 | 1.27 | 0.846 | 0.803 | 0.082 | False |
 | xgboost | False | 0.91 | 0.298 | 0.017 | 1.095 | 0.859 | 0.786 | 0.077 | False |
 | xgboost | True | 0.906 | 0.291 | 0.017 | 1.08 | 0.859 | 0.785 | 0.077 | False |
-| xgboost_sao2 | False | 0.899 | 0.31 | 0.017 | 0.599 | 0.885 | 0.734 | 0.065 | True |
-| xgboost_sao2 | True | 0.901 | 0.32 | 0.017 | 0.608 | 0.885 | 0.736 | 0.065 | False |
+| xgboost_​sao2 | False | 0.899 | 0.31 | 0.017 | 0.599 | 0.885 | 0.734 | 0.065 | True |
+| xgboost_​sao2 | True | 0.901 | 0.32 | 0.017 | 0.608 | 0.885 | 0.736 | 0.065 | False |
 
 : Output of `src/p09_hidden_hypoxemia_prediction.py`: `metrics.csv`.
 
 
 **Temporal split (test on 2020-2022), overall**
 
-| model | with_race | auroc | auprc | calibration_slope | observed_rate | mean_predicted |
-|-------------|---------|-----|-----|-----------------|-------------|--------------|
+| model | with_​race | auroc | auprc | calibration_​slope | observed_​rate | mean_​predicted |
+|-------------|------|------|------|-----------|--------|---------|
 | prevalence | False | 0.5 | 0.05 |  | 0.05 | 0.017 |
-| spo2_only | False | 0.826 | 0.26 | 1.079 | 0.05 | 0.022 |
+| spo2_​only | False | 0.826 | 0.26 | 1.079 | 0.05 | 0.022 |
 | logistic | False | 0.879 | 0.375 | 0.987 | 0.05 | 0.04 |
 | logistic | True | 0.877 | 0.375 | 0.978 | 0.05 | 0.038 |
-| elastic_net | False | 0.874 | 0.387 | 1.336 | 0.05 | 0.029 |
-| elastic_net | True | 0.874 | 0.387 | 1.336 | 0.05 | 0.029 |
-| random_forest | False | 0.875 | 0.411 | 1.145 | 0.05 | 0.03 |
-| random_forest | True | 0.873 | 0.402 | 1.12 | 0.05 | 0.03 |
+| elastic_​net | False | 0.874 | 0.387 | 1.336 | 0.05 | 0.029 |
+| elastic_​net | True | 0.874 | 0.387 | 1.336 | 0.05 | 0.029 |
+| random_​forest | False | 0.875 | 0.411 | 1.145 | 0.05 | 0.03 |
+| random_​forest | True | 0.873 | 0.402 | 1.12 | 0.05 | 0.03 |
 | xgboost | False | 0.872 | 0.385 | 0.944 | 0.05 | 0.035 |
 | xgboost | True | 0.869 | 0.381 | 0.922 | 0.05 | 0.034 |
-| xgboost_sao2 | False | 0.865 | 0.39 | 0.525 | 0.05 | 0.026 |
-| xgboost_sao2 | True | 0.863 | 0.388 | 0.521 | 0.05 | 0.025 |
+| xgboost_​sao2 | False | 0.865 | 0.39 | 0.525 | 0.05 | 0.026 |
+| xgboost_​sao2 | True | 0.863 | 0.388 | 0.521 | 0.05 | 0.025 |
 
 : Output of `src/p09_hidden_hypoxemia_prediction.py`: `metrics.csv`.
 
@@ -759,7 +1981,7 @@ curves.png, calibration.png, run_settings.json
 **Development out-of-fold results by race (selected model)**
 
 | group | pairs | patients | cases | auroc | auprc | sensitivity | ppv |
-|--------|-----|--------|-----|-----|-----|-----------|-----|
+|--------|------|--------|------|------|------|-----------|------|
 | Overall | 21509 | 8157 | 492 | 0.851 | 0.286 | 0.801 | 0.067 |
 | White | 13781 | 5451 | 238 | 0.83 | 0.205 | 0.744 | 0.051 |
 | Black | 1600 | 620 | 43 | 0.873 | 0.326 | 0.837 | 0.084 |
@@ -773,117 +1995,117 @@ curves.png, calibration.png, run_settings.json
 
 **Logistic regression coefficients (per 1 SD)**
 
-| term | coefficient_per_sd | odds_ratio_per_sd | development_mean | development_sd |
-|------------------------------------------|------------------|-----------------|----------------|--------------|
+| term | coefficient_​per_​sd | odds_​ratio_​per_​sd | development_​mean | development_​sd |
+|--------------------------------|-----------|------|-----------|-----------|
 | intercept | -4.969 |  |  |  |
 | spo2 | -0.929 | 0.395 | 97.208 | 2.866 |
-| any_vasopressor | 0.305 | 1.357 | 0.449 | 0.497 |
-| missingindicator_prev_sao2 | 0.298 | 1.347 | 0.184 | 0.387 |
-| prev_sao2 | -0.296 | 0.744 | 95.633 | 2.843 |
-| invasive_ventilation | -0.264 | 0.768 | 0.713 | 0.452 |
+| any_​vasopressor | 0.305 | 1.357 | 0.449 | 0.497 |
+| missingindicator_​prev_​sao2 | 0.298 | 1.347 | 0.184 | 0.387 |
+| prev_​sao2 | -0.296 | 0.744 | 95.633 | 2.843 |
+| invasive_​ventilation | -0.264 | 0.768 | 0.713 | 0.452 |
 | epinephrine | -0.255 | 0.775 | 0.13 | 0.336 |
-| age_at_abg | -0.241 | 0.786 | 64.479 | 14.854 |
-| prev_error | 0.237 | 1.268 | 1.595 | 2.6 |
+| age_​at_​abg | -0.241 | 0.786 | 64.479 | 14.854 |
+| prev_​error | 0.237 | 1.268 | 1.595 | 2.6 |
 | fio2 | 0.23 | 1.259 | 53.663 | 17.749 |
 | norepinephrine | -0.216 | 0.805 | 0.255 | 0.436 |
 | hemoglobin | -0.202 | 0.817 | 9.829 | 1.761 |
 | weight | -0.193 | 0.824 | 86.892 | 23.481 |
 | phenylephrine | -0.172 | 0.842 | 0.156 | 0.363 |
-| missingindicator_prev_carboxyhemoglobin | 0.14 | 1.15 | 0.958 | 0.2 |
+| missingindicator_​prev_​carboxyhemoglobin | 0.14 | 1.15 | 0.958 | 0.2 |
 | vasopressin | 0.12 | 1.128 | 0.154 | 0.361 |
-| missingindicator_fio2 | 0.114 | 1.121 | 0.129 | 0.335 |
-| prev_pco2 | 0.114 | 1.121 | 41.887 | 10.044 |
-| missingindicator_prev_methemoglobin | -0.107 | 0.898 | 0.964 | 0.185 |
-| heart_rate | 0.107 | 1.113 | 86.291 | 15.758 |
+| missingindicator_​fio2 | 0.114 | 1.121 | 0.129 | 0.335 |
+| prev_​pco2 | 0.114 | 1.121 | 41.887 | 10.044 |
+| missingindicator_​prev_​methemoglobin | -0.107 | 0.898 | 0.964 | 0.185 |
+| heart_​rate | 0.107 | 1.113 | 86.291 | 15.758 |
 | temperature | -0.107 | 0.898 | 36.877 | 0.647 |
-| missingindicator_bilirubin_total | -0.105 | 0.901 | 0.525 | 0.499 |
+| missingindicator_​bilirubin_​total | -0.105 | 0.901 | 0.525 | 0.499 |
 | bmi | 0.098 | 1.103 | 29.382 | 5.998 |
-| mean_arterial_pressure | 0.096 | 1.101 | 74.281 | 11.087 |
-| missingindicator_creatinine | -0.086 | 0.917 | 0.016 | 0.127 |
+| mean_​arterial_​pressure | 0.096 | 1.101 | 74.281 | 11.087 |
+| missingindicator_​creatinine | -0.086 | 0.917 | 0.016 | 0.127 |
 | albumin | -0.085 | 0.918 | 2.823 | 0.348 |
 | dopamine | -0.085 | 0.919 | 0.019 | 0.136 |
-| bilirubin_total | 0.072 | 1.074 | 2.335 | 4.645 |
-| missingindicator_hemoglobin | 0.071 | 1.074 | 0.016 | 0.126 |
+| bilirubin_​total | 0.072 | 1.074 | 2.335 | 4.645 |
+| missingindicator_​hemoglobin | 0.071 | 1.074 | 0.016 | 0.126 |
 | height | 0.065 | 1.067 | 170.576 | 9.947 |
-| missingindicator_mean_arterial_pressure | 0.06 | 1.062 | 0.205 | 0.403 |
-| missingindicator_temperature | 0.059 | 1.061 | 0.292 | 0.455 |
-| missingindicator_weight | -0.058 | 0.943 | 0.0 | 0.014 |
-| missingindicator_prev_ph | 0.056 | 1.058 | 0.022 | 0.147 |
-| missingindicator_prev_hidden_hypoxemia | 0.055 | 1.057 | 0.262 | 0.44 |
-| missingindicator_prev_error | 0.055 | 1.057 | 0.262 | 0.44 |
-| missingindicator_height | 0.05 | 1.051 | 0.053 | 0.224 |
-| prev_carboxyhemoglobin | 0.05 | 1.051 | 1.001 | 0.169 |
-| prev_hidden_hypoxemia | 0.034 | 1.035 | 0.016 | 0.124 |
+| missingindicator_​mean_​arterial_​pressure | 0.06 | 1.062 | 0.205 | 0.403 |
+| missingindicator_​temperature | 0.059 | 1.061 | 0.292 | 0.455 |
+| missingindicator_​weight | -0.058 | 0.943 | 0.0 | 0.014 |
+| missingindicator_​prev_​ph | 0.056 | 1.058 | 0.022 | 0.147 |
+| missingindicator_​prev_​hidden_​hypoxemia | 0.055 | 1.057 | 0.262 | 0.44 |
+| missingindicator_​prev_​error | 0.055 | 1.057 | 0.262 | 0.44 |
+| missingindicator_​height | 0.05 | 1.051 | 0.053 | 0.224 |
+| prev_​carboxyhemoglobin | 0.05 | 1.051 | 1.001 | 0.169 |
+| prev_​hidden_​hypoxemia | 0.034 | 1.035 | 0.016 | 0.124 |
 | creatinine | 0.031 | 1.032 | 1.601 | 1.286 |
-| prev_ph | -0.025 | 0.975 | 7.374 | 0.082 |
-| noninvasive_ventilation | -0.022 | 0.979 | 0.012 | 0.109 |
-| prev_lactate | -0.02 | 0.98 | 2.479 | 1.799 |
-| prev_hemoglobin_blood_gas | -0.019 | 0.981 | 9.566 | 1.57 |
-| respiratory_rate | -0.019 | 0.982 | 20.139 | 5.707 |
-| prev_po2 | 0.016 | 1.016 | 128.682 | 77.47 |
-| missingindicator_heart_rate | -0.016 | 0.984 | 0.148 | 0.355 |
-| missingindicator_prev_pco2 | -0.015 | 0.985 | 0.023 | 0.151 |
-| missingindicator_prev_po2 | -0.015 | 0.985 | 0.023 | 0.151 |
-| prev_methemoglobin | 0.014 | 1.014 | 0.024 | 0.335 |
-| missingindicator_bmi | 0.012 | 1.012 | 0.067 | 0.251 |
-| missingindicator_prev_lactate | 0.011 | 1.011 | 0.584 | 0.493 |
-| missingindicator_prev_hemoglobin_blood_gas | -0.01 | 0.99 | 0.186 | 0.389 |
+| prev_​ph | -0.025 | 0.975 | 7.374 | 0.082 |
+| noninvasive_​ventilation | -0.022 | 0.979 | 0.012 | 0.109 |
+| prev_​lactate | -0.02 | 0.98 | 2.479 | 1.799 |
+| prev_​hemoglobin_​blood_​gas | -0.019 | 0.981 | 9.566 | 1.57 |
+| respiratory_​rate | -0.019 | 0.982 | 20.139 | 5.707 |
+| prev_​po2 | 0.016 | 1.016 | 128.682 | 77.47 |
+| missingindicator_​heart_​rate | -0.016 | 0.984 | 0.148 | 0.355 |
+| missingindicator_​prev_​pco2 | -0.015 | 0.985 | 0.023 | 0.151 |
+| missingindicator_​prev_​po2 | -0.015 | 0.985 | 0.023 | 0.151 |
+| prev_​methemoglobin | 0.014 | 1.014 | 0.024 | 0.335 |
+| missingindicator_​bmi | 0.012 | 1.012 | 0.067 | 0.251 |
+| missingindicator_​prev_​lactate | 0.011 | 1.011 | 0.584 | 0.493 |
+| missingindicator_​prev_​hemoglobin_​blood_​gas | -0.01 | 0.99 | 0.186 | 0.389 |
 | female | -0.009 | 0.991 | 0.339 | 0.473 |
-| missingindicator_albumin | -0.008 | 0.992 | 0.743 | 0.437 |
-| missingindicator_respiratory_rate | 0.003 | 1.003 | 0.164 | 0.37 |
+| missingindicator_​albumin | -0.008 | 0.992 | 0.743 | 0.437 |
+| missingindicator_​respiratory_​rate | 0.003 | 1.003 | 0.164 | 0.37 |
 
 : Output of `src/p09_hidden_hypoxemia_prediction.py`: `coefficients.csv`.
 
 
 **Permutation importance (selected model)**
 
-| predictor | auprc_drop_mean | auprc_drop_sd | model | with_race |
-|-------------------------|---------------|-------------|------------|---------|
-| spo2 | 0.258 | 0.01 | xgboost_sao2 | False |
-| prev_error | 0.023 | 0.016 | xgboost_sao2 | False |
-| prev_sao2 | 0.021 | 0.015 | xgboost_sao2 | False |
-| prev_po2 | 0.021 | 0.027 | xgboost_sao2 | False |
-| fio2 | 0.01 | 0.004 | xgboost_sao2 | False |
-| mean_arterial_pressure | 0.01 | 0.002 | xgboost_sao2 | False |
-| albumin | 0.009 | 0.004 | xgboost_sao2 | False |
-| bmi | 0.008 | 0.003 | xgboost_sao2 | False |
-| weight | 0.005 | 0.003 | xgboost_sao2 | False |
-| creatinine | 0.004 | 0.001 | xgboost_sao2 | False |
-| prev_methemoglobin | 0.003 | 0.002 | xgboost_sao2 | False |
-| prev_pco2 | 0.002 | 0.005 | xgboost_sao2 | False |
-| epinephrine | 0.002 | 0.002 | xgboost_sao2 | False |
-| prev_lactate | 0.002 | 0.005 | xgboost_sao2 | False |
-| temperature | 0.002 | 0.005 | xgboost_sao2 | False |
-| bilirubin_total | 0.002 | 0.008 | xgboost_sao2 | False |
-| age_at_abg | 0.001 | 0.013 | xgboost_sao2 | False |
-| heart_rate | 0.001 | 0.002 | xgboost_sao2 | False |
-| prev_carboxyhemoglobin | 0.001 | 0.001 | xgboost_sao2 | False |
-| hemoglobin | 0.001 | 0.006 | xgboost_sao2 | False |
-| phenylephrine | 0.001 | 0.002 | xgboost_sao2 | False |
-| invasive_ventilation | 0.001 | 0.002 | xgboost_sao2 | False |
-| noninvasive_ventilation | 0.0 | 0.0 | xgboost_sao2 | False |
-| dopamine | -0.0 | 0.001 | xgboost_sao2 | False |
-| vasopressin | -0.0 | 0.002 | xgboost_sao2 | False |
-| any_vasopressor | -0.0 | 0.001 | xgboost_sao2 | False |
-| norepinephrine | -0.0 | 0.0 | xgboost_sao2 | False |
-| female | -0.0 | 0.0 | xgboost_sao2 | False |
-| height | -0.0 | 0.002 | xgboost_sao2 | False |
-| prev_hidden_hypoxemia | -0.001 | 0.001 | xgboost_sao2 | False |
-| respiratory_rate | -0.002 | 0.002 | xgboost_sao2 | False |
-| prev_hemoglobin_blood_gas | -0.002 | 0.002 | xgboost_sao2 | False |
-| prev_ph | -0.003 | 0.003 | xgboost_sao2 | False |
+| predictor | auprc_​drop_​mean | auprc_​drop_​sd | model | with_​race |
+|-------------------------|------|------|------------|------|
+| spo2 | 0.258 | 0.01 | xgboost_​sao2 | False |
+| prev_​error | 0.023 | 0.016 | xgboost_​sao2 | False |
+| prev_​sao2 | 0.021 | 0.015 | xgboost_​sao2 | False |
+| prev_​po2 | 0.021 | 0.027 | xgboost_​sao2 | False |
+| fio2 | 0.01 | 0.004 | xgboost_​sao2 | False |
+| mean_​arterial_​pressure | 0.01 | 0.002 | xgboost_​sao2 | False |
+| albumin | 0.009 | 0.004 | xgboost_​sao2 | False |
+| bmi | 0.008 | 0.003 | xgboost_​sao2 | False |
+| weight | 0.005 | 0.003 | xgboost_​sao2 | False |
+| creatinine | 0.004 | 0.001 | xgboost_​sao2 | False |
+| prev_​methemoglobin | 0.003 | 0.002 | xgboost_​sao2 | False |
+| prev_​pco2 | 0.002 | 0.005 | xgboost_​sao2 | False |
+| epinephrine | 0.002 | 0.002 | xgboost_​sao2 | False |
+| prev_​lactate | 0.002 | 0.005 | xgboost_​sao2 | False |
+| temperature | 0.002 | 0.005 | xgboost_​sao2 | False |
+| bilirubin_​total | 0.002 | 0.008 | xgboost_​sao2 | False |
+| age_​at_​abg | 0.001 | 0.013 | xgboost_​sao2 | False |
+| heart_​rate | 0.001 | 0.002 | xgboost_​sao2 | False |
+| prev_​carboxyhemoglobin | 0.001 | 0.001 | xgboost_​sao2 | False |
+| hemoglobin | 0.001 | 0.006 | xgboost_​sao2 | False |
+| phenylephrine | 0.001 | 0.002 | xgboost_​sao2 | False |
+| invasive_​ventilation | 0.001 | 0.002 | xgboost_​sao2 | False |
+| noninvasive_​ventilation | 0.0 | 0.0 | xgboost_​sao2 | False |
+| dopamine | -0.0 | 0.001 | xgboost_​sao2 | False |
+| vasopressin | -0.0 | 0.002 | xgboost_​sao2 | False |
+| any_​vasopressor | -0.0 | 0.001 | xgboost_​sao2 | False |
+| norepinephrine | -0.0 | 0.0 | xgboost_​sao2 | False |
+| female | -0.0 | 0.0 | xgboost_​sao2 | False |
+| height | -0.0 | 0.002 | xgboost_​sao2 | False |
+| prev_​hidden_​hypoxemia | -0.001 | 0.001 | xgboost_​sao2 | False |
+| respiratory_​rate | -0.002 | 0.002 | xgboost_​sao2 | False |
+| prev_​hemoglobin_​blood_​gas | -0.002 | 0.002 | xgboost_​sao2 | False |
+| prev_​ph | -0.003 | 0.003 | xgboost_​sao2 | False |
 
 : Output of `src/p09_hidden_hypoxemia_prediction.py`: `permutation_importance.csv`.
 
 
-**Error patterns of the selected model on test**
+**Error patterns of the selected model on test (medians and percentages)**
 
-| result | pairs | median_spo2 | median_prev_sao2 | median_prev_error | median_mean_arterial_pressure | median_heart_rate | median_temperature | median_fio2 | median_hemoglobin | median_age_at_abg | any_vasopressor_pct | invasive_ventilation_pct | female_pct | black_pct | model | with_race |
-|--------------|-----|-----------|----------------|-----------------|-----------------------------|-----------------|------------------|-----------|-----------------|-----------------|-------------------|------------------------|----------|---------|------------|---------|
-| true positive | 69 | 90.0 | 91.5 | 3.0 | 70.5 | 96.0 | 36.889 | 70.0 | 8.6 | 58.0 | 47.8 | 56.5 | 30.4 | 7.2 | xgboost_sao2 | False |
-| false negative | 9 | 98.0 | 95.0 | 5.0 | 74.0 | 89.0 | 37.05 | 65.0 | 9.2 | 63.0 | 55.6 | 66.7 | 55.6 | 0.0 | xgboost_sao2 | False |
-| false positive | 998 | 94.0 | 94.0 | 2.0 | 71.0 | 89.0 | 36.889 | 50.0 | 9.1 | 63.0 | 38.5 | 58.1 | 41.4 | 8.6 | xgboost_sao2 | False |
-| true negative | 2747 | 99.0 | 97.0 | 1.0 | 73.0 | 83.0 | 36.778 | 50.0 | 9.7 | 68.0 | 46.7 | 76.8 | 34.8 | 5.7 | xgboost_sao2 | False |
+| result | pairs | median_​spo2 | median_​prev_​sao2 | median_​prev_​error | median_​fio2 | median_​hemoglobin | any_​vasopressor_​pct | invasive_​ventilation_​pct | black_​pct |
+|--------------|------|------|------|------|------|----------|-----------|-----------|------|
+| true positive | 69 | 90.0 | 91.5 | 3.0 | 70.0 | 8.6 | 47.8 | 56.5 | 7.2 |
+| false negative | 9 | 98.0 | 95.0 | 5.0 | 65.0 | 9.2 | 55.6 | 66.7 | 0.0 |
+| false positive | 998 | 94.0 | 94.0 | 2.0 | 50.0 | 9.1 | 38.5 | 58.1 | 8.6 |
+| true negative | 2747 | 99.0 | 97.0 | 1.0 | 50.0 | 9.7 | 46.7 | 76.8 | 5.7 |
 
 : Output of `src/p09_hidden_hypoxemia_prediction.py`: `error_patterns.csv`.
 

@@ -46,16 +46,20 @@ STEPS: list[dict] = [
     {"step": "p03", "script": "src/p03_analyze_data.py",
      "note": "Its per-table workbooks are data-quality previews and are not reproduced here."},
     {"step": "p04", "script": "src/p04_extract_study_cohort.py", "where": "bundle", "tables": [
-        ("study_metrics.csv", "Study cohort metrics", {}),
+        ("study_metrics.csv", "Study cohort metrics", {"transpose": True}),
         ("variable_coverage.csv", "Coverage of each study variable", {}),
     ]},
     {"step": "p05", "script": "src/p05_clean_data.py", "where": "bundle", "tables": [
-        ("cleaning_changes.csv", "Every cleaning change, as a rule and a row count", {"rows": 120}),
+        ("cleaning_changes.csv", "Every cleaning change, as a rule and a row count", {"rows": 200}),
     ]},
     {"step": "p06", "script": "src/p06_generate_variables_outcomes.py", "where": "bundle", "tables": [
         ("column_dictionary.csv", "Column dictionary of the analysis table", {"rows": 150}),
     ]},
-    {"step": "p07", "script": "src/p07_build_cohorts.py", "where": "cohorts", "tables": [
+    {"step": "p07", "script": "src/p07_build_cohorts.py", "where": "cohorts",
+     "note": "This is p07's latest run (November 28), made after p08 and p09 only to add the "
+             "patients_with_hidden_hypoxemia columns to the cohort flow. The analysis table and the "
+             "seeded splits (seed 5720) are unchanged, so p08 and p09 used the same cohorts.",
+     "tables": [
         ("exclusion_flow.csv", "Cohort flow", {}),
         ("literature_comparison.csv", "Our cohort sizes vs published MIMIC-IV cohorts", {}),
         ("table_one.csv", "Table 1 (primary cohort, race known, first pair per patient)", {}),
@@ -87,7 +91,10 @@ STEPS: list[dict] = [
           "columns": ["group", "pairs", "patients", "cases", "auroc", "auprc", "sensitivity", "ppv"]}),
         ("coefficients.csv", "Logistic regression coefficients (per 1 SD)", {}),
         ("permutation_importance.csv", "Permutation importance (selected model)", {}),
-        ("error_patterns.csv", "Error patterns of the selected model on test", {}),
+        ("error_patterns.csv", "Error patterns of the selected model on test (medians and percentages)",
+         {"columns": ["result", "pairs", "median_spo2", "median_prev_sao2", "median_prev_error",
+                      "median_fio2", "median_hemoglobin", "any_vasopressor_pct", "invasive_ventilation_pct",
+                      "black_pct"]}),
     ], "figures": [("curves.png", "ROC and precision-recall curves, test set"),
                    ("calibration.png", "Calibration, test set")]},
 ]
@@ -132,13 +139,26 @@ def markdown_table(frame: pd.DataFrame, digits: int = 3) -> str:
             return ""
         if isinstance(value, float):
             return f"{value:.{digits}g}" if abs(value) >= 1000 else f"{round(value, digits)}"
-        return str(value).replace("|", "\\|").replace("\n", " ")
+        text = str(value).replace("|", "\\|").replace("\n", " ")
+        # Typst reads a cell starting with / - + = # as markup (e.g. "/ 1000"): show it as code
+        return f"`{text}`" if text[:1] in "/-+=#" and text[:1] and not text[1:2].isdigit() else text
+    def breakable(text: str) -> str:
+        """ Allow line breaks after underscores: Typst wraps only at spaces, so long identifiers
+        such as prev_hemoglobin_blood_gas_minutes_before_abg would run into the next column. """
+        return text.replace("_", "_​")
+
     cells = [[cell(v) for v in row] for row in frame.itertuples(index=False)]
-    # Dash counts set the relative column widths, so size each column to its longest entry
-    widths = [max([len(str(name))] + [len(row[i]) for row in cells]) for i, name in enumerate(frame.columns)]
-    header = "| " + " | ".join(str(c) for c in frame.columns) + " |"
-    rule = "|" + "|".join("-" * max(3, min(width, 60)) for width in widths) + "|"
-    rows = ["| " + " | ".join(row) + " |" for row in cells]
+    # Dash counts set the relative column widths: size each column to its longest entry, within
+    # bounds so short columns stay readable and long text columns do not crowd out the rest
+    # (a header wraps at its underscores, so only its longest piece needs room)
+    def longest_piece(text: str) -> int:
+        return max(len(piece) for piece in text.replace("_", " ").split() or [""])
+
+    widths = [max(6, longest_piece(str(name)), min(32, max([len(row[i]) for row in cells] or [0])))
+              for i, name in enumerate(frame.columns)]
+    header = "| " + " | ".join(breakable(str(c)) for c in frame.columns) + " |"
+    rule = "|" + "|".join("-" * width for width in widths) + "|"
+    rows = ["| " + " | ".join(breakable(value) for value in row) + " |" for row in cells]
     return "\n".join([header, rule, *rows])
 
 
@@ -150,6 +170,8 @@ def table_section(path: Path, title: str, options: dict, script: str) -> str:
         frame = frame.query(options["query"], engine="python")
     if "columns" in options:
         frame = frame[options["columns"]]
+    if options.get("transpose"):  # one wide row reads better as name/value pairs
+        frame = frame.T.reset_index().set_axis(["metric", "value"], axis=1)
     shown = frame.head(options.get("rows", MAX_TABLE_ROWS))
     more = f" First {len(shown)} of {len(frame)} rows." if len(shown) < len(frame) else ""
     return (f"**{title}**\n\n{markdown_table(shown, options.get('digits', 3))}\n\n"
