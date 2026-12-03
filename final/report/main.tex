@@ -15,7 +15,7 @@
 \usepackage[hidelinks]{hyperref}
 
 \captionsetup{font=small, labelfont=bf}
-\setlength{\parskip}{0.35em}
+\setlength{\parskip}{0.25em}
 \setlength{\parindent}{0pt}
 
 % ==== MACROS ====
@@ -30,7 +30,7 @@
 
 \title{\vspace{-1.5em}Pulse Oximeter Error and Hidden Hypoxemia in the ICU:\\
        Associated Clinical Factors and Prediction From Bedside Data in MIMIC-IV}
-\author{Omer Kahveci \\ \small CAI 5720 Fundamentals of Artificial Intelligence in Medicine I, Final Project}
+\author{Omer Kahveci (sole member; all work) \\ \small CAI 5720 Fundamentals of Artificial Intelligence in Medicine I, Final Project. Code and run order: README.md}
 \date{December 2026}
 
 \begin{document}
@@ -66,9 +66,6 @@ consistently across patient groups (Aim~2)?
   \item \textbf{Intended user and decision:} the bedside clinician deciding whether a reassuring
         \spo{} can be trusted or an ABG should be drawn to confirm oxygenation.
 \end{itemize}
-
-The bullets above describe Aim~2; Aim~1 uses the same pairs, and its findings explain the ceiling
-on prediction found in Aim~2.
 
 % ======================================================================
 \section{Data}
@@ -129,7 +126,8 @@ Every pair from one patient stays in the same partition.}
 \textbf{Predictors and leakage checks.} The 33 candidate predictors are \spo{}; age and sex; vital
 signs (heart rate, respiratory rate, MAP, temperature, FiO\textsubscript{2}); weight, height and BMI;
 laboratory values (hemoglobin, creatinine, albumin, bilirubin); the previous ABG's results (\sao,
-\pao, pCO\textsubscript{2}, pH, lactate, co-oximetry); the previous pair's error and outcome; and
+\pao, pCO\textsubscript{2}, pH, lactate, co-oximetry) and the previous pair's error and outcome (our
+addition: published studies use these values from the same specimen, which would leak); and
 whether each vasopressor or ventilation was running at the draw. Each is the latest value
 \emph{strictly before} the ABG in the same admission and within a published window (vital signs
 $\leq$ 10~min \citep{Sato2025}; daily labs $\leq$ 24~h \citep{Matos2024}). A role recorded for
@@ -182,7 +180,7 @@ adjusted for published covariates missing in $\leq$30\% of pairs \citep{Mettler2
 \textbf{Cohort.} Table~\ref{tab:one} describes the patients. Black patients were younger, more
 often female, and had higher creatinine, lower hemoglobin and higher in-hospital mortality than
 White patients. COVID-19 admissions were 6.8\% of Black and 1.3\% of White patients; they held 28\%
-of all hidden hypoxemia cases (rate 10.3\% vs 1.7\%) and explain its threefold rise in 2020--2022.
+of all hidden hypoxemia cases (rate 10.7\% vs 1.7\%) and explain its threefold rise in 2020--2022.
 
 \begin{table}[h]
 \centering\small
@@ -199,7 +197,6 @@ Age, years & 68 [59, 77] & 69 [60, 77] & 65 [55, 74] & 62 [51, 71] & 65 [57, 74]
 Female & 2,950 (35.9) & 2,274 (34.8) & 340 (46.0) & 124 (37.5) & 74 (32.0) \\
 Hemoglobin, g/dL & 10.2 [9.0, 11.5] & 10.2 [9.0, 11.5] & 9.7 [8.4, 11.1] & 10.0 [8.8, 11.2] & 10.1 [8.9, 11.4] \\
 Creatinine, mg/dL & 1.0 [0.8, 1.6] & 1.0 [0.8, 1.5] & 1.3 [0.9, 2.6] & 1.0 [0.8, 1.7] & 1.0 [0.8, 1.6] \\
-MAP, mmHg & 74 [67, 83] & 74 [67, 82] & 77 [69, 86] & 75 [69, 84] & 75 [66, 83] \\
 Invasive ventilation & 5,767 (70.2) & 4,605 (70.5) & 479 (64.8) & 235 (71.0) & 166 (71.9) \\
 Any vasopressor & 3,425 (41.7) & 2,766 (42.4) & 267 (36.1) & 122 (36.9) & 102 (44.2) \\
 COVID-19 admission & 170 (2.1) & 84 (1.3) & 50 (6.8) & 17 (5.1) & 7 (3.0) \\
@@ -217,9 +214,9 @@ overestimated more at lower body temperature (+0.31 points per 1\,\textdegree C 
 pCO\textsubscript{2} (+0.19 per 10~mmHg), lower hemoglobin and in admissions with a COVID-19
 diagnosis (+0.85, possibly because those patients spend more time at low saturations, where
 overestimation grows \citep{SepsisED}), and less at higher FiO\textsubscript{2}, higher heart rate
-and during invasive ventilation, robustly to missing data. Temperature agrees with a two-centre ICU
-study \citep{Ebmeier2018}, pCO\textsubscript{2} and hemoglobin with \citet{Mettler2024}; creatinine
-did not. Vasopressors were not robustly associated \citep{SepsisED}. Lactate, proposed as a factor,
+and during invasive ventilation, robustly to missing data. Temperature also predicted the bias in a
+two-centre ICU study \citep{Ebmeier2018}; pCO\textsubscript{2} and hemoglobin agree with
+\citet{Mettler2024}, creatinine did not. Vasopressors were not robustly associated \citep{SepsisED}. Lactate, proposed as a factor,
 was measured too rarely before the ABG to model (46\% missing). Every effect was small against the
 reading-to-reading noise (residual SD 2.4): a 2\,\textdegree C colder patient or a
 pCO\textsubscript{2} of 60 instead of 40 shifts the error by about 0.4--0.6 points. These are
@@ -265,7 +262,7 @@ ratio was imprecise (1.60, 0.85--3.03); the continuous error is the better-power
 
 \begin{figure}[h]
 \centering
-\figureor{figures/saturation_by_spo2.png}{0.84\linewidth}
+\figureor{figures/saturation_by_spo2.png}{0.74\linewidth}
 \caption{True saturation by the \spo{} the monitor displayed, White and Black patients, primary
 cohort. A: mean \sao{} at each displayed \spo{}; below the dashed line the oximeter reads high.
 B: share of pairs with \sao{}~$<$~88\%. Shaded: 95\% CIs from 1,000 bootstrap resamples of
@@ -302,8 +299,8 @@ XGBoost predicting \sao{} (selected) & \XsaoAUROC & \XsaoAUPRC & \XsaoBrier & \X
 
 \begin{figure}[h]
 \centering
-\figureor{figures/curves.png}{0.84\linewidth}\\[0.2em]
-\figureor{figures/calibration.png}{0.36\linewidth}
+\figureor{figures/curves.png}{0.74\linewidth}\\[0.2em]
+\figureor{figures/calibration.png}{0.30\linewidth}
 \caption{Test set, random split. Top: ROC and precision--recall curves (average precision in the
 legend; dashed: the prevalence reference). Bottom: calibration in 10 equal-size bins of predicted
 risk; the dashed diagonal is perfect calibration.}
@@ -346,7 +343,6 @@ with true \sao{} 85\%, predicted risk 0.97, driven by the low \spo{} (+2.7), a p
 29-point error, predicted risk 0.004: the maximal \spo{} lowered the risk ($-$0.9) and there was no
 previous ABG to signal a misreading oximeter. The explanations show how the model reached each
 prediction; they cannot show that changing a predictor would change the patient's saturation.
-
 \textbf{Errors.} The selected model's 9 missed cases had a median \spo{} of 98\% (vs 90\% for the 69
 caught): large errors at high readings, which no bedside variable anticipated. Its 998 false alarms
 had a median \spo{} of 94\%: readings near the threshold that were accurate.
@@ -356,8 +352,7 @@ under-titrated, the harm the question is about; a false positive costs an ABG (a
 blood loss, time). The threshold therefore favors sensitivity, but at PPV 6.5\% the model is not
 usable as a stand-alone alarm; it can only rank readings by risk to prompt confirmation. Since all
 learned models performed alike, the well-calibrated logistic regression without race would be
-preferred: simpler, interpretable, with trustworthy probabilities. The selected model's poor
-calibration shows that a high AUROC does not guarantee reliable risks.
+preferred: simpler, interpretable, with trustworthy probabilities.
 
 \textbf{Why prediction is limited.} Most of \spo{}~$-$~\sao{} varies from one reading to the next
 within a patient (Aim~1), which bedside variables cannot anticipate; Sato et al.'s model likewise fell
@@ -368,27 +363,20 @@ in whom the oximeter overestimated most.
 % ======================================================================
 \section{Limitations and ethical considerations}
 
-\begin{itemize}\setlength\itemsep{0.1em}
+\begin{itemize}\setlength\itemsep{0em}
   \item \textbf{Race is a proxy for skin pigmentation}, which MIMIC does not record \citep{FDA2025};
-        18\% of pairs had unknown race, and the Asian and Hispanic groups are small, supporting
-        cautious observations only (Asian development AUROC 0.57 rests on 11 cases).
-  \item \textbf{Selection:} only patients with ABGs are included, a sicker group than all monitored
-        patients; results do not transfer to wards or outpatients.
-  \item \textbf{Label quality:} every \sao{} may not be co-oximeter measured (co-oximetry values on
-        $<$1\% of specimens), and saturation can change within the 10-minute pairing window.
-  \item \textbf{Missingness and power:} Aim~1's complete-case models kept 43\% of pairs. The race bias
-        held with missing-value indicators; the hidden hypoxemia odds ratio did not (1.60 vs 0.95), and
-        with few cases in each group it cannot confirm or exclude the difference others reported.
-  \item \textbf{Single center and time:} one hospital and a COVID-19 shift; external and prospective
-        validation would be needed. Associations are not causes: no predictor is a treatment target.
-  \item \textbf{Equity:} a model missing more cases in one group would deepen the harm it aims to
-        reduce; use would need monitoring by group and ABG confirmation. This analysis does not
-        establish readiness for patient care.
+        18\% of pairs had unknown race, and the Asian and Hispanic groups are small (Asian
+        development AUROC 0.57 rests on 11 cases): cautious observations only.
+  \item \textbf{Selection:} only patients with ABGs, a sicker group than all monitored patients;
+        results do not transfer to wards or outpatients.
+  \item \textbf{Label quality:} few \sao{} values are co-oximeter verified ($<$1\% of specimens), and
+        saturation can change within the 10-minute pairing window.
+  \item \textbf{Missingness and power:} complete cases kept 43\% of Aim~1 pairs; the race bias held with
+        missing-value indicators, the hidden hypoxemia odds ratio did not (1.60 vs 0.95).
+  \item \textbf{Single center and time:} one hospital and a COVID-19 shift; external validation is needed.
+  \item \textbf{Causality and equity:} associations are not causes; missing more cases in one group would
+        deepen inequity, so use would need monitoring by group. Not ready for patient care.
 \end{itemize}
-
-\small
-\textbf{Code:} one command reproduces every step (README: run order, versions, seed 5720).
-\textbf{Contributions:} Omer Kahveci (sole member), all work.
 
 \bibliographystyle{unsrtnat}
 \bibliography{refs}
